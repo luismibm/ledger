@@ -7,7 +7,6 @@ BEGIN;
 DROP SCHEMA IF EXISTS public CASCADE;
 CREATE SCHEMA public;
 GRANT ALL ON SCHEMA public TO CURRENT_USER;
-GRANT ALL ON SCHEMA public TO public;
 
 CREATE TABLE tenants (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -524,7 +523,8 @@ FOR EACH ROW
 EXECUTE FUNCTION transactions_balance_trg_fn();
 
 -- Posted and reconciled postings, with account classification for reports.
-CREATE OR REPLACE VIEW v_posted_postings AS
+CREATE OR REPLACE VIEW v_posted_postings
+WITH (security_invoker = true) AS
 SELECT
     p.id AS posting_id,
     p.tenant_id,
@@ -551,5 +551,28 @@ SELECT
     ON a.tenant_id = p.tenant_id
    AND a.id = p.account_id
  WHERE t.status IN ('posted', 'reconciled');
+
+-- The Go API owns the book. Data API roles stay out of these tables.
+ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE institutions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE account_closure ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE postings ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON SCHEMA public FROM PUBLIC;
+        GRANT USAGE ON SCHEMA public TO CURRENT_USER;
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+        REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
+    END IF;
+END
+$$;
 
 COMMIT;
