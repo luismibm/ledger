@@ -40,6 +40,7 @@ func (s TxStatus) CanTransition(next TxStatus) bool {
 // Transaction is the journal header. Splits live in postings.
 type Transaction struct {
 	ID             ID
+	TenantID       ID
 	TxDate         time.Time
 	BookedAt       time.Time
 	Status         TxStatus
@@ -51,6 +52,7 @@ type Transaction struct {
 // Posting is one split of a journal entry.
 type Posting struct {
 	ID              ID
+	TenantID        ID
 	TransactionID   ID
 	AccountID       ID
 	AmountMinor     Minor

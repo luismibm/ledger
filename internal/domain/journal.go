@@ -12,6 +12,9 @@ type Journal struct {
 }
 
 func (j Journal) Validate(base Currency) error {
+	if j.Tx.TenantID.IsZero() {
+		return fmt.Errorf("%w: transaction tenant_id is required", ErrInvalidID)
+	}
 	if !j.Tx.Status.Valid() {
 		return fmt.Errorf("%w: %q", ErrInvalidStatus, j.Tx.Status)
 	}
@@ -33,7 +36,7 @@ func (j Journal) Validate(base Currency) error {
 	seenOrder := make(map[int16]struct{}, len(j.Lines))
 
 	for i, p := range j.Lines {
-		if err := validatePosting(p, base, i); err != nil {
+		if err := validatePosting(j.Tx, p, base, i); err != nil {
 			return err
 		}
 		if _, dup := seenOrder[p.LineOrder]; dup {
@@ -64,7 +67,10 @@ func (j Journal) Validate(base Currency) error {
 	return nil
 }
 
-func validatePosting(p Posting, base Currency, i int) error {
+func validatePosting(tx Transaction, p Posting, base Currency, i int) error {
+	if p.TenantID != tx.TenantID {
+		return fmt.Errorf("posting %d: %w", i, ErrTenantMismatch)
+	}
 	if p.AmountMinor.IsZero() || p.BaseAmountMinor.IsZero() {
 		return fmt.Errorf("posting %d: %w", i, ErrZeroAmount)
 	}

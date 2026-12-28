@@ -1,5 +1,5 @@
--- Double-entry personal finance schema (PostgreSQL).
--- One database is one book.
+-- Double-entry ledger schema (PostgreSQL).
+-- A tenant is one book. Every child row carries tenant_id.
 -- Sign convention: debit positive, credit negative.
 
 BEGIN;
@@ -9,33 +9,57 @@ CREATE SCHEMA public;
 GRANT ALL ON SCHEMA public TO CURRENT_USER;
 GRANT ALL ON SCHEMA public TO public;
 
--- Single-row book metadata. The database itself is the book.
-CREATE TABLE book (
-    id              SMALLINT PRIMARY KEY DEFAULT 1,
+CREATE TABLE tenants (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name            TEXT NOT NULL,
     base_currency   CHAR(3) NOT NULL,
     fiscal_country  CHAR(2) NOT NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT book_singleton CHECK (id = 1),
-    CONSTRAINT book_name_chk CHECK (name <> ''),
-    CONSTRAINT book_base_currency_iso CHECK (base_currency ~ '^[A-Z]{3}$'),
-    CONSTRAINT book_fiscal_country_iso CHECK (fiscal_country ~ '^[A-Z]{2}$')
+    CONSTRAINT tenants_name_chk CHECK (name <> ''),
+    CONSTRAINT tenants_base_currency_iso CHECK (base_currency ~ '^[A-Z]{3}$'),
+    CONSTRAINT tenants_fiscal_country_iso CHECK (fiscal_country ~ '^[A-Z]{2}$')
 );
+
+-- People who can open one or more books. Auth credentials stay outside this table.
+CREATE TABLE users (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email         TEXT NOT NULL,
+    display_name  TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT users_email_normalized CHECK (email = lower(email) AND position('@' IN email) > 1),
+    CONSTRAINT users_display_name_chk CHECK (display_name <> ''),
+    CONSTRAINT users_email_uid UNIQUE (email)
+);
+
+-- A user may belong to several books: personal, partner, or shared household.
+CREATE TABLE tenant_memberships (
+    tenant_id   UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+    user_id     UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    role        TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, user_id),
+    CONSTRAINT tenant_memberships_role_chk CHECK (role IN ('owner', 'member', 'viewer'))
+);
+
+CREATE INDEX tenant_memberships_user_idx ON tenant_memberships (user_id);
 
 CREATE TABLE institutions (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id     UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
     name          TEXT NOT NULL,
     type          TEXT NOT NULL,
     country_code  CHAR(2),
     CONSTRAINT institutions_type_chk CHECK (type IN ('bank', 'broker', 'wallet', 'virtual')),
     CONSTRAINT institutions_country_iso CHECK (country_code IS NULL OR country_code ~ '^[A-Z]{2}$'),
-    CONSTRAINT institutions_name_uid UNIQUE (name)
+    CONSTRAINT institutions_tenant_id_uid UNIQUE (tenant_id, id),
+    CONSTRAINT institutions_tenant_name_uid UNIQUE (tenant_id, name)
 );
 
 CREATE TABLE accounts (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    institution_id  UUID REFERENCES institutions (id),
-    parent_id       UUID REFERENCES accounts (id),
+    tenant_id       UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+    institution_id  UUID,
+    parent_id       UUID,
     root_type       TEXT NOT NULL,
     name            TEXT NOT NULL,
     currency        CHAR(3),
@@ -46,49 +70,74 @@ CREATE TABLE accounts (
     CONSTRAINT accounts_institution_by_root CHECK (
         (root_type IN ('income', 'expense', 'equity') AND institution_id IS NULL)
         OR (root_type IN ('asset', 'liability'))
-    )
+    ),
+    CONSTRAINT accounts_tenant_id_uid UNIQUE (tenant_id, id),
+    CONSTRAINT accounts_institution_fk
+        FOREIGN KEY (tenant_id, institution_id)
+        REFERENCES institutions (tenant_id, id)
+        DEFERRABLE INITIALLY IMMEDIATE,
+    CONSTRAINT accounts_parent_fk
+        FOREIGN KEY (tenant_id, parent_id)
+        REFERENCES accounts (tenant_id, id)
+        DEFERRABLE INITIALLY IMMEDIATE
 );
 
-CREATE INDEX accounts_parent_idx ON accounts (parent_id);
-CREATE INDEX accounts_root_sort_idx ON accounts (root_type, sort_order);
+CREATE INDEX accounts_tenant_parent_idx ON accounts (tenant_id, parent_id);
+CREATE INDEX accounts_tenant_root_sort_idx ON accounts (tenant_id, root_type, sort_order);
 
 CREATE TABLE account_closure (
-    ancestor_id    UUID NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
-    descendant_id  UUID NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    tenant_id      UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+    ancestor_id    UUID NOT NULL,
+    descendant_id  UUID NOT NULL,
     depth          INT NOT NULL,
-    PRIMARY KEY (ancestor_id, descendant_id),
-    CONSTRAINT account_closure_depth_chk CHECK (depth >= 0)
+    PRIMARY KEY (tenant_id, ancestor_id, descendant_id),
+    CONSTRAINT account_closure_depth_chk CHECK (depth >= 0),
+    CONSTRAINT account_closure_ancestor_fk
+        FOREIGN KEY (tenant_id, ancestor_id)
+        REFERENCES accounts (tenant_id, id)
+        ON DELETE CASCADE,
+    CONSTRAINT account_closure_descendant_fk
+        FOREIGN KEY (tenant_id, descendant_id)
+        REFERENCES accounts (tenant_id, id)
+        ON DELETE CASCADE
 );
 
 CREATE INDEX account_closure_descendant_idx
-    ON account_closure (descendant_id);
+    ON account_closure (tenant_id, descendant_id);
 CREATE INDEX account_closure_ancestor_depth_idx
-    ON account_closure (ancestor_id, depth);
+    ON account_closure (tenant_id, ancestor_id, depth);
 
 CREATE TABLE transactions (
     id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id          UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
     tx_date            DATE NOT NULL,
     booked_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     status             TEXT NOT NULL,
     description        TEXT NOT NULL,
     external_ref       TEXT,
-    reversal_of_tx_id  UUID REFERENCES transactions (id),
-    CONSTRAINT transactions_status_chk CHECK (status IN ('pending', 'posted', 'reconciled'))
+    reversal_of_tx_id  UUID,
+    CONSTRAINT transactions_status_chk CHECK (status IN ('pending', 'posted', 'reconciled')),
+    CONSTRAINT transactions_tenant_id_uid UNIQUE (tenant_id, id),
+    CONSTRAINT transactions_reversal_fk
+        FOREIGN KEY (tenant_id, reversal_of_tx_id)
+        REFERENCES transactions (tenant_id, id)
+        DEFERRABLE INITIALLY IMMEDIATE
 );
 
-CREATE UNIQUE INDEX transactions_external_ref_uidx
-    ON transactions (external_ref)
+CREATE UNIQUE INDEX transactions_tenant_external_ref_uidx
+    ON transactions (tenant_id, external_ref)
     WHERE external_ref IS NOT NULL;
 
-CREATE INDEX transactions_tx_date_idx
-    ON transactions (tx_date);
-CREATE INDEX transactions_tx_date_id_idx
-    ON transactions (tx_date, id);
+CREATE INDEX transactions_tenant_tx_date_idx
+    ON transactions (tenant_id, tx_date);
+CREATE INDEX transactions_tenant_tx_date_id_idx
+    ON transactions (tenant_id, tx_date, id);
 
 CREATE TABLE postings (
     id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    transaction_id     UUID NOT NULL REFERENCES transactions (id) ON DELETE CASCADE,
-    account_id         UUID NOT NULL REFERENCES accounts (id),
+    tenant_id          UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+    transaction_id     UUID NOT NULL,
+    account_id         UUID NOT NULL,
     amount_minor       BIGINT NOT NULL,
     currency           CHAR(3) NOT NULL,
     fx_rate_to_base    NUMERIC(18, 8),
@@ -98,15 +147,23 @@ CREATE TABLE postings (
     CONSTRAINT postings_base_amount_nonzero CHECK (base_amount_minor <> 0),
     CONSTRAINT postings_currency_iso CHECK (currency ~ '^[A-Z]{3}$'),
     CONSTRAINT postings_line_order_chk CHECK (line_order >= 0),
-    CONSTRAINT postings_tx_line_uid UNIQUE (transaction_id, line_order)
+    CONSTRAINT postings_tenant_id_uid UNIQUE (tenant_id, id),
+    CONSTRAINT postings_tx_line_uid UNIQUE (tenant_id, transaction_id, line_order),
+    CONSTRAINT postings_transaction_fk
+        FOREIGN KEY (tenant_id, transaction_id)
+        REFERENCES transactions (tenant_id, id)
+        ON DELETE CASCADE,
+    CONSTRAINT postings_account_fk
+        FOREIGN KEY (tenant_id, account_id)
+        REFERENCES accounts (tenant_id, id)
 );
 
-CREATE INDEX postings_account_idx
-    ON postings (account_id);
-CREATE INDEX postings_transaction_idx
-    ON postings (transaction_id);
-CREATE INDEX postings_account_tx_idx
-    ON postings (account_id, transaction_id);
+CREATE INDEX postings_tenant_account_idx
+    ON postings (tenant_id, account_id);
+CREATE INDEX postings_tenant_transaction_idx
+    ON postings (tenant_id, transaction_id);
+CREATE INDEX postings_tenant_account_tx_idx
+    ON postings (tenant_id, account_id, transaction_id);
 
 -- ---------------------------------------------------------------------------
 -- Hierarchy: parent integrity + closure table maintenance
@@ -123,10 +180,11 @@ BEGIN
         SELECT root_type
           INTO parent_root
           FROM accounts
-         WHERE id = NEW.parent_id;
+         WHERE tenant_id = NEW.tenant_id
+           AND id = NEW.parent_id;
 
         IF parent_root IS NULL THEN
-            RAISE EXCEPTION 'parent account % not found', NEW.parent_id;
+            RAISE EXCEPTION 'parent account % not found in tenant %', NEW.parent_id, NEW.tenant_id;
         END IF;
 
         IF parent_root <> NEW.root_type THEN
@@ -137,7 +195,8 @@ BEGIN
             IF EXISTS (
                 SELECT 1
                   FROM account_closure
-                 WHERE ancestor_id = NEW.id
+                 WHERE tenant_id = NEW.tenant_id
+                   AND ancestor_id = NEW.id
                    AND descendant_id = NEW.parent_id
             ) THEN
                 RAISE EXCEPTION 'account move would create a cycle';
@@ -146,8 +205,9 @@ BEGIN
     END IF;
 
     IF TG_OP = 'UPDATE' THEN
-        IF NEW.root_type IS DISTINCT FROM OLD.root_type THEN
-            RAISE EXCEPTION 'root_type is immutable';
+        IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+           OR NEW.root_type IS DISTINCT FROM OLD.root_type THEN
+            RAISE EXCEPTION 'tenant_id and root_type are immutable';
         END IF;
         IF NEW.parent_id IS DISTINCT FROM OLD.parent_id THEN
             RAISE EXCEPTION 'moving accounts is not supported; create a new account instead';
@@ -168,14 +228,15 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    INSERT INTO account_closure (ancestor_id, descendant_id, depth)
-    VALUES (NEW.id, NEW.id, 0);
+    INSERT INTO account_closure (tenant_id, ancestor_id, descendant_id, depth)
+    VALUES (NEW.tenant_id, NEW.id, NEW.id, 0);
 
     IF NEW.parent_id IS NOT NULL THEN
-        INSERT INTO account_closure (ancestor_id, descendant_id, depth)
-        SELECT c.ancestor_id, NEW.id, c.depth + 1
+        INSERT INTO account_closure (tenant_id, ancestor_id, descendant_id, depth)
+        SELECT NEW.tenant_id, c.ancestor_id, NEW.id, c.depth + 1
           FROM account_closure c
-         WHERE c.descendant_id = NEW.parent_id;
+         WHERE c.tenant_id = NEW.tenant_id
+           AND c.descendant_id = NEW.parent_id;
     END IF;
 
     RETURN NEW;
@@ -201,22 +262,27 @@ DECLARE
     acct_active BOOLEAN;
     tx_status TEXT;
 BEGIN
-    SELECT b.base_currency
+    SELECT t.base_currency
       INTO base_ccy
-      FROM book b
-     WHERE b.id = 1;
+      FROM tenants t
+     WHERE t.id = NEW.tenant_id;
 
     IF base_ccy IS NULL THEN
-        RAISE EXCEPTION 'book is not configured';
+        RAISE EXCEPTION 'tenant % not found', NEW.tenant_id;
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+        RAISE EXCEPTION 'tenant_id is immutable';
     END IF;
 
     SELECT a.currency, a.is_active
       INTO acct_currency, acct_active
       FROM accounts a
-     WHERE a.id = NEW.account_id;
+     WHERE a.tenant_id = NEW.tenant_id
+       AND a.id = NEW.account_id;
 
     IF acct_active IS NULL THEN
-        RAISE EXCEPTION 'account % not found', NEW.account_id;
+        RAISE EXCEPTION 'account % not found in tenant %', NEW.account_id, NEW.tenant_id;
     END IF;
 
     IF NOT acct_active THEN
@@ -230,16 +296,17 @@ BEGIN
     SELECT status
       INTO tx_status
       FROM transactions
-     WHERE id = NEW.transaction_id;
+     WHERE tenant_id = NEW.tenant_id
+       AND id = NEW.transaction_id;
 
     IF tx_status = 'reconciled'
-       AND COALESCE(current_setting('fin.bypass_immutability', true), 'off') <> 'on' THEN
+       AND COALESCE(current_setting('ledger.bypass_immutability', true), 'off') <> 'on' THEN
         RAISE EXCEPTION 'reconciled transaction % is immutable', NEW.transaction_id;
     END IF;
 
     IF NEW.currency = base_ccy THEN
         IF NEW.fx_rate_to_base IS NOT NULL THEN
-            RAISE EXCEPTION 'fx_rate_to_base must be null when currency equals book base currency';
+            RAISE EXCEPTION 'fx_rate_to_base must be null when currency equals tenant base currency';
         END IF;
         IF NEW.base_amount_minor <> NEW.amount_minor THEN
             RAISE EXCEPTION 'base_amount_minor must equal amount_minor in base currency';
@@ -271,7 +338,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    IF COALESCE(current_setting('fin.bypass_immutability', true), 'off') = 'on' THEN
+    IF COALESCE(current_setting('ledger.bypass_immutability', true), 'off') = 'on' THEN
         IF TG_OP = 'DELETE' THEN
             RETURN OLD;
         END IF;
@@ -283,6 +350,10 @@ BEGIN
             RAISE EXCEPTION 'reconciled transaction % is immutable', OLD.id;
         END IF;
         RETURN OLD;
+    END IF;
+
+    IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+        RAISE EXCEPTION 'tenant_id is immutable';
     END IF;
 
     IF OLD.status = 'reconciled' THEN
@@ -309,20 +380,24 @@ AS $$
 DECLARE
     tx_status TEXT;
     tx_id UUID;
+    tenant UUID;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         tx_id := OLD.transaction_id;
+        tenant := OLD.tenant_id;
     ELSE
         tx_id := NEW.transaction_id;
+        tenant := NEW.tenant_id;
     END IF;
 
     SELECT status
       INTO tx_status
       FROM transactions
-     WHERE id = tx_id;
+     WHERE tenant_id = tenant
+       AND id = tx_id;
 
     IF tx_status = 'reconciled'
-       AND COALESCE(current_setting('fin.bypass_immutability', true), 'off') <> 'on' THEN
+       AND COALESCE(current_setting('ledger.bypass_immutability', true), 'off') <> 'on' THEN
         RAISE EXCEPTION 'reconciled transaction % is immutable', tx_id;
     END IF;
 
@@ -342,7 +417,7 @@ EXECUTE FUNCTION postings_protect_reconciled();
 -- Double-entry: SUM(amount_minor) = 0 per currency; SUM(base_amount_minor) = 0
 -- ---------------------------------------------------------------------------
 
-CREATE OR REPLACE FUNCTION assert_transaction_balanced(p_transaction_id UUID)
+CREATE OR REPLACE FUNCTION assert_transaction_balanced(p_tenant_id UUID, p_transaction_id UUID)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
@@ -355,7 +430,8 @@ BEGIN
     SELECT status
       INTO tx_status
       FROM transactions
-     WHERE id = p_transaction_id;
+     WHERE tenant_id = p_tenant_id
+       AND id = p_transaction_id;
 
     IF NOT FOUND THEN
         RETURN;
@@ -364,7 +440,8 @@ BEGIN
     SELECT COUNT(*)
       INTO posting_count
       FROM postings
-     WHERE transaction_id = p_transaction_id;
+     WHERE tenant_id = p_tenant_id
+       AND transaction_id = p_transaction_id;
 
     IF tx_status IN ('posted', 'reconciled') AND posting_count < 2 THEN
         RAISE EXCEPTION 'posted transaction % must have at least two postings', p_transaction_id;
@@ -377,7 +454,8 @@ BEGIN
     SELECT currency
       INTO unbalanced_ccy
       FROM postings
-     WHERE transaction_id = p_transaction_id
+     WHERE tenant_id = p_tenant_id
+       AND transaction_id = p_transaction_id
      GROUP BY currency
     HAVING SUM(amount_minor) <> 0
      LIMIT 1;
@@ -389,7 +467,8 @@ BEGIN
     SELECT COALESCE(SUM(base_amount_minor), 0)
       INTO base_sum
       FROM postings
-     WHERE transaction_id = p_transaction_id;
+     WHERE tenant_id = p_tenant_id
+       AND transaction_id = p_transaction_id;
 
     IF base_sum <> 0 THEN
         RAISE EXCEPTION 'transaction % is unbalanced in base currency (sum=%)', p_transaction_id, base_sum;
@@ -403,14 +482,17 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
-        PERFORM assert_transaction_balanced(OLD.transaction_id);
+        PERFORM assert_transaction_balanced(OLD.tenant_id, OLD.transaction_id);
         RETURN OLD;
     END IF;
 
-    PERFORM assert_transaction_balanced(NEW.transaction_id);
+    PERFORM assert_transaction_balanced(NEW.tenant_id, NEW.transaction_id);
 
-    IF TG_OP = 'UPDATE' AND OLD.transaction_id IS DISTINCT FROM NEW.transaction_id THEN
-        PERFORM assert_transaction_balanced(OLD.transaction_id);
+    IF TG_OP = 'UPDATE' AND (
+        OLD.transaction_id IS DISTINCT FROM NEW.transaction_id
+        OR OLD.tenant_id IS DISTINCT FROM NEW.tenant_id
+    ) THEN
+        PERFORM assert_transaction_balanced(OLD.tenant_id, OLD.transaction_id);
     END IF;
 
     RETURN NEW;
@@ -428,7 +510,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    PERFORM assert_transaction_balanced(NEW.id);
+    PERFORM assert_transaction_balanced(NEW.tenant_id, NEW.id);
     RETURN NEW;
 END;
 $$;

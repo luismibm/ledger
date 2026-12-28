@@ -1,11 +1,15 @@
-# fin
+# ledger
 
 Double-entry ledger.
-One database, one book.
+Multi-tenant.
 Multi currency.
 PostgreSQL is the book.
 
-Each person owns their data: one database, one process, dumps under their control.
+A tenant is one book. A user can belong to several books: personal, partner, or shared household. Access is a membership with role `owner`, `member`, or `viewer`.
+
+The domain and PostgreSQL are the source of truth. React is a client.
+
+Phases and the hosted end state live in [CHANGELOG.md](CHANGELOG.md).
 
 ## Structure
 
@@ -25,31 +29,34 @@ db/schema.sql             versioned PostgreSQL schema
 - Within a journal entry, `SUM(amount_minor) = 0` per currency and `SUM(base_amount_minor) = 0`.
 - Savings and investment are transfers between `asset` accounts.
 - Account hierarchy lives in `parent_id` + `account_closure`.
-- One PostgreSQL database holds one book. Book name, base currency, and fiscal country live in the single `book` row.
+- Isolation is by tenant. Every child row of a book carries `tenant_id`.
+
+## Roles
+
+- `owner`: read, post, and manage members
+- `member`: read and post
+- `viewer`: read
 
 ## Local setup
 
 ```bash
-createdb fin
-export DATABASE_URL='postgres://localhost:5432/fin?sslmode=disable'
+createdb ledger
+export DATABASE_URL='postgres://localhost:5432/ledger?sslmode=disable'
 psql "$DATABASE_URL" -f db/schema.sql
 go test ./...
 go run ./cmd/api
 ```
 
+## Hosted end state
+
+React and the Go API on Vercel Hobby. PostgreSQL on Supabase Free.
+
+The Go API reads `DATABASE_URL` through the Supabase transaction pooler. Login stays outside the `users` table and binds to `users.email`.
+
 ## Own your data
 
-The book lives in a PostgreSQL database you run. Back it up with:
+The books live in a PostgreSQL database you control. Back it up with:
 
 ```bash
-pg_dump "$DATABASE_URL" > fin.dump
-```
-
-A second person keeps a separate book with a separate database and process:
-
-```bash
-createdb fin_partner
-export DATABASE_URL='postgres://localhost:5432/fin_partner?sslmode=disable'
-psql "$DATABASE_URL" -f db/schema.sql
-go run ./cmd/api
+pg_dump "$DATABASE_URL" > ledger.dump
 ```

@@ -1,4 +1,4 @@
-module fin
+module ledger
 
 go 1.27.5
 

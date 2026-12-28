@@ -7,7 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"fin/internal/store/postgres"
+	"ledger/internal/store/postgres"
 )
 
 func main() {

@@ -32,6 +32,7 @@ func (r RootType) AllowsInstitution() bool {
 // Account is a ledger account. Hierarchy lives in parent_id + account_closure.
 type Account struct {
 	ID            ID
+	TenantID      ID
 	InstitutionID *ID
 	ParentID      *ID
 	RootType      RootType
@@ -42,6 +43,9 @@ type Account struct {
 }
 
 func (a Account) Validate() error {
+	if a.TenantID.IsZero() {
+		return fmt.Errorf("%w: account tenant_id is required", ErrInvalidID)
+	}
 	if !a.RootType.Valid() {
 		return fmt.Errorf("%w: %q", ErrInvalidRootType, a.RootType)
 	}
@@ -62,6 +66,9 @@ func (a Account) Validate() error {
 func (a Account) AcceptsPosting(p Posting) error {
 	if err := a.Validate(); err != nil {
 		return err
+	}
+	if a.TenantID != p.TenantID {
+		return fmt.Errorf("%w: account %s", ErrTenantMismatch, a.ID)
 	}
 	if !a.IsActive {
 		return fmt.Errorf("%w: %s", ErrInactiveAccount, a.ID)
