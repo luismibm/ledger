@@ -1,0 +1,18 @@
+{
+  "name": "Ledger",
+  "short_name": "Ledger",
+  "description": "Libro de partida doble",
+  "start_url": "/books",
+  "display": "standalone",
+  "background_color": "#f4efe6",
+  "theme_color": "#1f3a34",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

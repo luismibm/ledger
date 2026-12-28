@@ -8,6 +8,13 @@
 # Local env and secrets
 .env
 .env.*
+!.env.example
+!**/.env.example
+
+# Next.js
+web/node_modules/
+web/.next/
+web/out/
 
 # OS
 .DS_Store

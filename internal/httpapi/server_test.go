@@ -234,6 +234,32 @@ func TestCashFlowAndExpenseRollup(t *testing.T) {
 	}
 }
 
+func TestOwnerManagesMembersAndViewerCannot(t *testing.T) {
+	h := testAPI(t)
+	insertViewer(t)
+
+	rec := doJSON(t, h, http.MethodGet, "/api/books/"+casaTenant+"/members", ownerToken, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list members status %d body %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, h, http.MethodPost, "/api/books/"+casaTenant+"/members", viewerToken, map[string]any{
+		"email": "guest@ledger.local",
+		"role":  "viewer",
+	})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer manage status %d body %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, h, http.MethodPost, "/api/books/"+casaTenant+"/members", ownerToken, map[string]any{
+		"email": "guest@ledger.local",
+		"role":  "viewer",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("add member status %d body %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestCreatePostedJournalAndBalances(t *testing.T) {
 	h := testAPI(t)
 	rec := doJSON(t, h, http.MethodPost, "/api/books/"+casaTenant+"/journals", ownerToken, map[string]any{

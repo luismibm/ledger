@@ -1,6 +1,6 @@
 # Changelog
 
-Fases de `ledger` hasta la app web. El dominio y PostgreSQL son la fuente de verdad. React es un cliente.
+Fases de `ledger` hasta la app web. El dominio y PostgreSQL son la fuente de verdad. La PWA de Next.js es un cliente.
 
 Las fases cerradas llevan timestamp. Las futuras quedan abiertas, sin fecha de cierre.
 
@@ -10,7 +10,7 @@ App web multi-tenant de partida doble.
 
 - Varias personas y varios libros. Un usuario entra a los libros donde tiene membresía.
 - Un `tenant` es un libro. `users` no guarda credenciales. `tenant_memberships` usa los roles `owner`, `member` y `viewer`.
-- API en Go. Frontend React en el mismo proyecto Vercel, con Services: `/api` al backend Go y el resto a React.
+- Un solo repo y un solo proyecto Vercel. API en Go y PWA Next.js responsive, con Services: `/api` al backend Go y el resto a Next.js. En el iPhone se instala como PWA.
 - Base de datos: un proyecto Supabase Free. La API Go usa `DATABASE_URL` por el pooler en modo transacción (puerto 6543, sin prepared statements, pool pequeño).
 - Identidad: el login (Supabase Auth) se enlaza con `users.email`.
 - Hosting: Vercel Hobby y Supabase Free. El Postgres es tuyo, así que el dump sigue siendo posible. En Free hay 500 MB, pausa por inactividad a la semana y no hay backups automáticos.
@@ -45,11 +45,11 @@ Estado: hecha.
 
 - 2026-12-28 18:59 +0100 — La API exige `Authorization: Bearer` con el access token de Supabase Auth. Verifica el JWT, enlaza `users.auth_id` y `users.email`, y rechaza sesiones anónimas. El login lo hace el cliente contra Supabase.
 
-## Fase 5 — App React
+## Fase 5 — App Next.js
 
-Estado: pendiente.
+Estado: hecha.
 
-Elegir libro, plan de cuentas, asentar, conciliar, ver flujo y saldos, gestionar miembros.
+- 2026-12-28 19:09 +0100 — PWA responsive en `web/`: login con Supabase Auth, libros, plan de cuentas, asientos, conciliación, flujo, saldos y miembros. La API incorpora alta, listado y baja de miembros.
 
 ## Fase 6 — Publicación
 

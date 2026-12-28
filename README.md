@@ -7,7 +7,7 @@ PostgreSQL is the book.
 
 A tenant is one book. A user can belong to several books: personal, partner, or shared household. Access is a membership with role `owner`, `member`, or `viewer`.
 
-The domain and PostgreSQL are the source of truth. React is a client.
+The domain and PostgreSQL are the source of truth. The Next.js PWA is a client.
 
 Phases and the hosted end state live in [CHANGELOG.md](CHANGELOG.md).
 
@@ -22,6 +22,7 @@ internal/httpapi/         JSON routes and membership checks
 internal/store/postgres/  pgx connection, migrate, seed, and queries
 db/schema.sql             PostgreSQL schema
 db/seed.sql               demo books Casa and Partner
+web/                      Next.js PWA
 ```
 
 `internal/` is private to this module. `cmd/api` can import it; other projects cannot. The database connection lives there because it is application code, not a public API. `migrate` recreates the `public` schema.
@@ -51,7 +52,7 @@ export SUPABASE_URL='https://PROJECT_ID.supabase.co'
 export SUPABASE_PUBLISHABLE_KEY='sb_publishable_...'
 go run ./cmd/ledger migrate
 go run ./cmd/ledger seed
-go test ./...
+go test ./cmd/... ./internal/... ./db
 go run ./cmd/api
 ```
 
@@ -84,12 +85,26 @@ The API verifies the JWT with Supabase (`GetClaims`: JWKS for asymmetric keys, A
 | GET | `/api/books/{id}/balances` | membership |
 | GET | `/api/books/{id}/cashflow?from=&to=` | membership |
 | GET | `/api/books/{id}/rollup?account_id=&from=&to=` | membership |
+| GET | `/api/books/{id}/members` | membership |
+| POST | `/api/books/{id}/members` | owner |
+| DELETE | `/api/books/{id}/members/{userID}` | owner |
 
 Cash flow counts income, expenses, surplus, and savings moved onto `broker` asset accounts in asset-only journals.
 
+## Web app
+
+```bash
+cd web
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. The PWA talks to the Go API through `/api`. On the iPhone, add it to the home screen.
+
 ## Hosted end state
 
-React and the Go API on Vercel Hobby. PostgreSQL on Supabase Free.
+A Next.js PWA and the Go API in one Vercel project, same git repo, two services. `/api` goes to Go and the rest to Next.js. PostgreSQL and Auth stay on Supabase Free.
 
 The Go API reads `DATABASE_URL` through the Supabase transaction pooler. Login stays outside the `users` table and binds to `users.email`.
 

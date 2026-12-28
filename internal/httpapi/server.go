@@ -32,6 +32,12 @@ type Ledger interface {
 	Balances(ctx context.Context, tenantID domain.ID) ([]postgres.AccountBalance, error)
 	CashFlow(ctx context.Context, tenantID domain.ID, from, to time.Time) (postgres.CashFlow, error)
 	Rollup(ctx context.Context, tenantID, accountID domain.ID, from, to time.Time) ([]postgres.RollupRow, error)
+	ListMembers(ctx context.Context, tenantID domain.ID) ([]postgres.Member, error)
+	UserByEmail(ctx context.Context, email domain.Email) (domain.User, error)
+	EnsureInvitedUser(ctx context.Context, email domain.Email) (domain.User, error)
+	UpsertMember(ctx context.Context, tenantID domain.ID, email domain.Email, role domain.Role) (postgres.Member, error)
+	RemoveMember(ctx context.Context, tenantID, userID domain.ID) error
+	CountOwners(ctx context.Context, tenantID domain.ID) (int, error)
 }
 
 type Server struct {
@@ -59,6 +65,9 @@ func New(ledger Ledger, verifier auth.Verifier) *Server {
 	s.mux.HandleFunc("GET /api/books/{tenantID}/balances", s.balances)
 	s.mux.HandleFunc("GET /api/books/{tenantID}/cashflow", s.cashflow)
 	s.mux.HandleFunc("GET /api/books/{tenantID}/rollup", s.rollup)
+	s.mux.HandleFunc("GET /api/books/{tenantID}/members", s.listMembers)
+	s.mux.HandleFunc("POST /api/books/{tenantID}/members", s.addMember)
+	s.mux.HandleFunc("DELETE /api/books/{tenantID}/members/{userID}", s.removeMember)
 	return s
 }
 
@@ -427,6 +436,110 @@ func bearerToken(header string) (string, bool) {
 	}
 	token := strings.TrimSpace(strings.TrimPrefix(header, prefix))
 	return token, token != ""
+}
+
+func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) {
+	_, _, tenant, ok := s.requireBook(w, r, false)
+	if !ok {
+		return
+	}
+	members, err := s.ledger.ListMembers(r.Context(), tenant.ID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"members": members})
+}
+
+func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
+	_, _, tenant, ok := s.requireManage(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	email, err := domain.ParseEmail(req.Email)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	role := domain.Role(req.Role)
+	if !role.Valid() {
+		writeError(w, fmt.Errorf("%w: %q", domain.ErrInvalidRole, req.Role))
+		return
+	}
+	if _, err := s.ledger.EnsureInvitedUser(r.Context(), email); err != nil {
+		writeError(w, err)
+		return
+	}
+	member, err := s.ledger.UpsertMember(r.Context(), tenant.ID, email, role)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, member)
+}
+
+func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
+	user, membership, tenant, ok := s.requireManage(w, r)
+	if !ok {
+		return
+	}
+	userID, err := domain.ParseID(r.PathValue("userID"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	target, err := s.ledger.Membership(r.Context(), tenant.ID, userID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if target.Role == domain.RoleOwner {
+		owners, err := s.ledger.CountOwners(r.Context(), tenant.ID)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if owners <= 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a book needs at least one owner"})
+			return
+		}
+	}
+	if userID == user.ID && membership.Role == domain.RoleOwner {
+		owners, err := s.ledger.CountOwners(r.Context(), tenant.ID)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if owners <= 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a book needs at least one owner"})
+			return
+		}
+	}
+	if err := s.ledger.RemoveMember(r.Context(), tenant.ID, userID); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
+}
+
+func (s *Server) requireManage(w http.ResponseWriter, r *http.Request) (domain.User, domain.Membership, domain.Tenant, bool) {
+	user, membership, tenant, ok := s.requireBook(w, r, false)
+	if !ok {
+		return domain.User{}, domain.Membership{}, domain.Tenant{}, false
+	}
+	if err := membership.AuthorizeManageMembers(); err != nil {
+		writeError(w, err)
+		return domain.User{}, domain.Membership{}, domain.Tenant{}, false
+	}
+	return user, membership, tenant, true
 }
 
 func (s *Server) requireBook(w http.ResponseWriter, r *http.Request, write bool) (domain.User, domain.Membership, domain.Tenant, bool) {

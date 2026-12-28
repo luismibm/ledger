@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f4efe6;
+  --ink: #1c1915;
+  --muted: #6b6258;
+  --line: #d9cfc0;
+  --card: #fffaf3;
+  --pine: #1f3a34;
+  --pine-soft: #dce8e3;
+  --copper: #9a4b2f;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-card: var(--card);
+  --color-pine: var(--pine);
+  --color-pine-soft: var(--pine-soft);
+  --color-copper: var(--copper);
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+}
+
+html,
+body {
+  min-height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+body {
+  font-family: var(--font-sans), "Source Sans 3", sans-serif;
+}
+
+h1,
+h2,
+.serif {
+  font-family: var(--font-serif), Fraunces, serif;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}

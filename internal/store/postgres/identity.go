@@ -19,6 +19,33 @@ func (s *Store) UserByEmail(ctx context.Context, email domain.Email) (domain.Use
 	`, string(email))
 }
 
+func (s *Store) EnsureInvitedUser(ctx context.Context, email domain.Email) (domain.User, error) {
+	parsed, err := domain.ParseEmail(string(email))
+	if err != nil {
+		return domain.User{}, err
+	}
+	user, err := s.UserByEmail(ctx, parsed)
+	if err == nil {
+		return user, nil
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, err
+	}
+	user = domain.User{
+		ID:          domain.NewID(),
+		Email:       parsed,
+		DisplayName: strings.Split(string(parsed), "@")[0],
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO users (id, email, display_name)
+		VALUES ($1, $2, $3)
+	`, user.ID, user.Email, user.DisplayName)
+	if err != nil {
+		return domain.User{}, mapWriteError(err)
+	}
+	return user, nil
+}
+
 func (s *Store) UserByAuthID(ctx context.Context, authID domain.ID) (domain.User, error) {
 	return s.scanUser(ctx, `
 		SELECT id, COALESCE(auth_id::text, ''), email, display_name
