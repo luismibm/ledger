@@ -67,6 +67,13 @@ func ParseFXRate(raw string) (FXRate, error) {
 
 func (r FXRate) IsZero() bool { return r.rat == nil }
 
+func (r FXRate) String() string {
+	if r.rat == nil {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimRight(r.rat.FloatString(8), "0"), ".")
+}
+
 // ConvertToBase returns ROUND(amount * rate), half away from zero, matching PostgreSQL.
 func (r FXRate) ConvertToBase(amount Minor) (Minor, error) {
 	if r.rat == nil {

@@ -14,10 +14,12 @@ Phases and the hosted end state live in [CHANGELOG.md](CHANGELOG.md).
 ## Structure
 
 ```
-cmd/api/                  loads DATABASE_URL and opens the connection
+cmd/api/                  HTTP API on PORT (default :8080)
 cmd/ledger/               apply the schema and seed the demo books
+internal/auth/            Supabase Auth JWT verification
 internal/domain/          aggregates, value objects, and invariants
-internal/store/postgres/  pgx connection, migrate, and seed
+internal/httpapi/         JSON routes and membership checks
+internal/store/postgres/  pgx connection, migrate, seed, and queries
 db/schema.sql             PostgreSQL schema
 db/seed.sql               demo books Casa and Partner
 ```
@@ -45,6 +47,8 @@ db/seed.sql               demo books Casa and Partner
 createdb ledger
 createdb ledger_test
 export DATABASE_URL='postgres://localhost:5432/ledger?sslmode=disable'
+export SUPABASE_URL='https://PROJECT_ID.supabase.co'
+export SUPABASE_PUBLISHABLE_KEY='sb_publishable_...'
 go run ./cmd/ledger migrate
 go run ./cmd/ledger seed
 go test ./...
@@ -52,6 +56,36 @@ go run ./cmd/api
 ```
 
 `go test` uses `TEST_DATABASE_URL`, then `DATABASE_URL`, then `postgres://localhost:5432/ledger_test?sslmode=disable`. Tests skip when Postgres is unavailable. Seed is re-runnable.
+
+The API listens on `PORT`, then `HTTP_ADDR`, then `:8080`.
+
+Sign in with Supabase Auth. Send the access token on every request except health:
+
+```bash
+curl -s localhost:8080/api/healthz
+curl -s -H "Authorization: Bearer $ACCESS_TOKEN" localhost:8080/api/me
+curl -s -H "Authorization: Bearer $ACCESS_TOKEN" localhost:8080/api/books
+```
+
+The API verifies the JWT with Supabase (`GetClaims`: JWKS for asymmetric keys, Auth server fallback for legacy HS256). It binds `users.auth_id` to the token subject and `users.email` to the token email. Demo rows match on email the first time that address signs in. Credentials stay in Supabase Auth.
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/api/healthz` | public |
+| GET | `/api/me` | authenticated user |
+| GET, POST | `/api/books` | authenticated user |
+| GET | `/api/books/{id}` | membership |
+| GET, POST | `/api/books/{id}/accounts` | read / post |
+| GET | `/api/books/{id}/accounts/{accountID}` | membership |
+| GET, POST | `/api/books/{id}/journals` | read / post |
+| GET | `/api/books/{id}/journals/{journalID}` | membership |
+| POST | `/api/books/{id}/journals/{journalID}/post` | post |
+| POST | `/api/books/{id}/journals/{journalID}/reconcile` | post |
+| GET | `/api/books/{id}/balances` | membership |
+| GET | `/api/books/{id}/cashflow?from=&to=` | membership |
+| GET | `/api/books/{id}/rollup?account_id=&from=&to=` | membership |
+
+Cash flow counts income, expenses, surplus, and savings moved onto `broker` asset accounts in asset-only journals.
 
 ## Hosted end state
 

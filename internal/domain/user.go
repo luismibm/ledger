@@ -23,8 +23,10 @@ func ParseEmail(raw string) (Email, error) {
 }
 
 // User is a person who can open one or more books.
+// AuthID is the Supabase Auth subject. Credentials stay in Auth, not here.
 type User struct {
 	ID          ID
+	AuthID      ID
 	Email       Email
 	DisplayName string
 }
@@ -32,6 +34,11 @@ type User struct {
 func (u User) Validate() error {
 	if u.ID.IsZero() {
 		return fmt.Errorf("%w: user id is required", ErrInvalidID)
+	}
+	if !u.AuthID.IsZero() {
+		if _, err := ParseID(string(u.AuthID)); err != nil {
+			return err
+		}
 	}
 	if _, err := ParseEmail(string(u.Email)); err != nil {
 		return err

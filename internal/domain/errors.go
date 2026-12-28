@@ -23,4 +23,7 @@ var (
 	ErrInvalidTransition = errors.New("invalid status transition")
 	ErrReconciled        = errors.New("reconciled journal is immutable")
 	ErrAccessDenied      = errors.New("access denied")
+	ErrNotFound          = errors.New("not found")
+	ErrConflict          = errors.New("conflict")
+	ErrRejected          = errors.New("rejected")
 )

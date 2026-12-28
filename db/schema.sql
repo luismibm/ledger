@@ -23,12 +23,14 @@ CREATE TABLE tenants (
 -- People who can open one or more books. Auth credentials stay outside this table.
 CREATE TABLE users (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    auth_id       UUID,
     email         TEXT NOT NULL,
     display_name  TEXT NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT users_email_normalized CHECK (email = lower(email) AND position('@' IN email) > 1),
     CONSTRAINT users_display_name_chk CHECK (display_name <> ''),
-    CONSTRAINT users_email_uid UNIQUE (email)
+    CONSTRAINT users_email_uid UNIQUE (email),
+    CONSTRAINT users_auth_id_uid UNIQUE (auth_id)
 );
 
 -- A user may belong to several books: personal, partner, or shared household.
@@ -520,5 +522,34 @@ AFTER INSERT OR UPDATE ON transactions
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW
 EXECUTE FUNCTION transactions_balance_trg_fn();
+
+-- Posted and reconciled postings, with account classification for reports.
+CREATE OR REPLACE VIEW v_posted_postings AS
+SELECT
+    p.id AS posting_id,
+    p.tenant_id,
+    p.transaction_id,
+    p.account_id,
+    p.amount_minor,
+    p.currency,
+    p.fx_rate_to_base,
+    p.base_amount_minor,
+    p.line_order,
+    t.tx_date,
+    t.status,
+    t.description,
+    a.root_type,
+    a.name AS account_name,
+    a.parent_id,
+    a.institution_id,
+    a.sort_order
+  FROM postings p
+  JOIN transactions t
+    ON t.tenant_id = p.tenant_id
+   AND t.id = p.transaction_id
+  JOIN accounts a
+    ON a.tenant_id = p.tenant_id
+   AND a.id = p.account_id
+ WHERE t.status IN ('posted', 'reconciled');
 
 COMMIT;

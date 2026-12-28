@@ -35,15 +35,15 @@ Estado: hecha.
 
 ## Fase 3 — API HTTP
 
-Estado: pendiente.
+Estado: hecha.
 
-Salud, libros, cuentas, asientos, saldos y consultas de flujo y rollup. Autorización por membresía.
+- 2026-12-28 18:56 +0100 — API JSON en `/api`: salud, libros, cuentas, asientos, saldos, flujo y rollup. Autorización por membresía. Tests HTTP contra Postgres en verde.
 
 ## Fase 4 — Identidad
 
-Estado: pendiente.
+Estado: hecha.
 
-Login, sesión y vínculo entre la identidad autenticada y `users`.
+- 2026-12-28 18:59 +0100 — La API exige `Authorization: Bearer` con el access token de Supabase Auth. Verifica el JWT, enlaza `users.auth_id` y `users.email`, y rechaza sesiones anónimas. El login lo hace el cliente contra Supabase.
 
 ## Fase 5 — App React
 
