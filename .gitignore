@@ -1,0 +1,16 @@
+# Binaries
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# Local env and secrets
+.env
+.env.*
+
+# OS
+.DS_Store
+
+# Tools
+.cursor/
