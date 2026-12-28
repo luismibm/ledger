@@ -15,12 +15,14 @@ Phases and the hosted end state live in [CHANGELOG.md](CHANGELOG.md).
 
 ```
 cmd/api/                  loads DATABASE_URL and opens the connection
+cmd/ledger/               apply the schema and seed the demo books
 internal/domain/          aggregates, value objects, and invariants
-internal/store/postgres/  pgx connection
-db/schema.sql             versioned PostgreSQL schema
+internal/store/postgres/  pgx connection, migrate, and seed
+db/schema.sql             PostgreSQL schema
+db/seed.sql               demo books Casa and Partner
 ```
 
-`internal/` is private to this module. `cmd/api` can import it; other projects cannot. The database connection lives there because it is application code, not a public API.
+`internal/` is private to this module. `cmd/api` can import it; other projects cannot. The database connection lives there because it is application code, not a public API. `migrate` recreates the `public` schema.
 
 ## Convention
 
@@ -41,11 +43,15 @@ db/schema.sql             versioned PostgreSQL schema
 
 ```bash
 createdb ledger
+createdb ledger_test
 export DATABASE_URL='postgres://localhost:5432/ledger?sslmode=disable'
-psql "$DATABASE_URL" -f db/schema.sql
+go run ./cmd/ledger migrate
+go run ./cmd/ledger seed
 go test ./...
 go run ./cmd/api
 ```
+
+`go test` uses `TEST_DATABASE_URL`, then `DATABASE_URL`, then `postgres://localhost:5432/ledger_test?sslmode=disable`. Tests skip when Postgres is unavailable. Seed is re-runnable.
 
 ## Hosted end state
 

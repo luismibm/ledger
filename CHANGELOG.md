@@ -29,9 +29,9 @@ Estado: hecha.
 
 ## Fase 2 — Persistencia
 
-Estado: pendiente.
+Estado: hecha.
 
-Store Postgres, migraciones, seed de demostración y tests de invariantes contra la base.
+- 2026-12-28 18:50 +0100 — Store Postgres con migraciones embebidas, CLI `ledger migrate|seed`, libros demo Casa y Partner, y tests de invariantes contra la base (cuadre, tenant cruzado, asiento de una línea, inmutabilidad conciliada, seed re-ejecutable).
 
 ## Fase 3 — API HTTP
 

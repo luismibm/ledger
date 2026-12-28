@@ -3,16 +3,27 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Store is a PostgreSQL connection.
+// Store is a PostgreSQL-backed ledger connection.
 type Store struct {
 	pool *pgxpool.Pool
 }
 
+func DatabaseURL() string {
+	return os.Getenv("DATABASE_URL")
+}
+
 func Open(ctx context.Context, url string) (*Store, error) {
+	if url == "" {
+		url = DatabaseURL()
+	}
+	if url == "" {
+		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
@@ -28,4 +39,8 @@ func (s *Store) Close() {
 	if s != nil && s.pool != nil {
 		s.pool.Close()
 	}
+}
+
+func (s *Store) Ping(ctx context.Context) error {
+	return s.pool.Ping(ctx)
 }
