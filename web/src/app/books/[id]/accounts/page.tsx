@@ -2,7 +2,20 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+const fieldClass =
+  "h-10 w-full rounded-none border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50";
 import { api, type Account, type Book } from "@/lib/api";
+
+const ROOT_TYPES = [
+  { value: "asset", label: "Activo" },
+  { value: "liability", label: "Pasivo" },
+  { value: "equity", label: "Patrimonio" },
+  { value: "income", label: "Ingreso" },
+  { value: "expense", label: "Gasto" },
+];
 
 export default function AccountsPage() {
   const { id } = useParams<{ id: string }>();
@@ -10,7 +23,9 @@ export default function AccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState("");
+  const [rootType, setRootType] = useState("asset");
   const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
 
   async function load() {
     const [nextBook, payload] = await Promise.all([
@@ -44,22 +59,29 @@ export default function AccountsPage() {
 
   async function createAccount(event: FormEvent) {
     event.preventDefault();
+    setFormError("");
     const parent = accounts.find((account) => account.id === parentId);
-    if (!parent) return;
     try {
       await api(`/api/books/${id}/accounts`, {
         method: "POST",
-        body: JSON.stringify({
-          parent_id: parent.id,
-          root_type: parent.root_type,
-          name,
-          currency: parent.currency ?? book?.base_currency ?? "EUR",
-        }),
+        body: JSON.stringify(
+          parent
+            ? {
+                parent_id: parent.id,
+                root_type: parent.root_type,
+                name,
+                currency: parent.currency ?? book?.base_currency ?? "EUR",
+              }
+            : {
+                root_type: rootType,
+                name,
+              },
+        ),
       });
       setName("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo crear la cuenta");
+      setFormError(err instanceof Error ? err.message : "No se pudo crear la cuenta");
     }
   }
 
@@ -67,47 +89,61 @@ export default function AccountsPage() {
 
   return (
     <div>
-      <h1 className="text-4xl">Plan de cuentas</h1>
-      <ul className="mt-6 divide-y divide-line rounded-2xl border border-line bg-card">
+      <h1 className="text-lg font-semibold">Cuentas</h1>
+      {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
+      <ul className="mt-4 divide-y bg-card ring-1 ring-foreground/10">
         {accounts.map((account) => (
           <li
             key={account.id}
-            className="flex items-center justify-between px-4 py-3"
-            style={{ paddingLeft: 16 + account.depth * 16 }}
+            className="flex items-center justify-between px-3 py-2.5"
+            style={{ paddingLeft: 12 + account.depth * 16 }}
           >
             <span>{account.name}</span>
-            <span className="text-sm text-muted">{account.root_type}</span>
+            <span className="text-sm text-muted-foreground">{account.root_type}</span>
           </li>
         ))}
       </ul>
 
       {canPost ? (
-        <form onSubmit={createAccount} className="mt-6 space-y-3 rounded-2xl border border-line bg-card p-4">
-          <h2 className="text-xl">Nueva cuenta</h2>
+        <form onSubmit={createAccount} className="mt-4 space-y-3 bg-card p-3 ring-1 ring-foreground/10">
+          <h2 className="font-medium">Nueva cuenta</h2>
           <select
-            className="w-full rounded-xl border border-line bg-paper px-3 py-3"
+            className={fieldClass}
             value={parentId}
             onChange={(e) => setParentId(e.target.value)}
-            required
           >
-            <option value="">Cuenta padre</option>
+            <option value="">Sin cuenta padre</option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.name}
               </option>
             ))}
           </select>
-          <input
-            className="w-full rounded-xl border border-line bg-paper px-3 py-3"
+          {!parentId ? (
+            <select
+              className={fieldClass}
+              value={rootType}
+              onChange={(e) => setRootType(e.target.value)}
+              required
+            >
+              {ROOT_TYPES.map((type) => (
+                <option key={type.value} value={type.value}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <Input
+            className="h-10 text-sm"
             placeholder="Nombre"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
           />
-          <button className="rounded-xl bg-pine px-4 py-3 text-paper">Crear cuenta</button>
+          {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
+          <Button type="submit">Crear cuenta</Button>
         </form>
       ) : null}
-      {error ? <p className="mt-4 text-sm text-copper">{error}</p> : null}
     </div>
   );
 }

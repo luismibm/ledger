@@ -51,16 +51,20 @@ export type Account = {
   is_active: boolean;
 };
 
+export type JournalPosting = {
+  id?: string;
+  account_id: string;
+  amount_minor: number;
+  currency: string;
+  line_order?: number;
+};
+
 export type Journal = {
   id: string;
   tx_date: string;
   status: "pending" | "posted" | "reconciled";
   description: string;
-  postings: {
-    account_id: string;
-    amount_minor: number;
-    currency: string;
-  }[];
+  postings: JournalPosting[];
 };
 
 export type Balance = {

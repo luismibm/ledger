@@ -1,20 +1,45 @@
-import Link from "next/link";
-import { BookNav } from "@/components/BookNav";
+"use client";
 
-export default async function BookLayout({
-  children,
-  params,
-}: LayoutProps<"/books/[id]">) {
-  const { id } = await params;
+import { useEffect, useState, type ReactNode } from "react";
+import { useParams, usePathname } from "next/navigation";
+import { AppHeader } from "@/components/AppHeader";
+import { FloatingAddButton } from "@/components/FloatingAddButton";
+import { api, type Book } from "@/lib/api";
+import { writeActiveBookId } from "@/lib/books";
+
+export default function BookLayout({ children }: { children: ReactNode }) {
+  const { id } = useParams<{ id: string }>();
+  const pathname = usePathname();
+  const editor = pathname.endsWith("/journals/new");
+  const [book, setBook] = useState<Book | null>(null);
+  const [books, setBooks] = useState<Book[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([api<Book>(`/api/books/${id}`), api<{ books: Book[] }>("/api/books")])
+      .then(([nextBook, payload]) => {
+        if (!alive) return;
+        setBook(nextBook);
+        setBooks(payload.books);
+        writeActiveBookId(nextBook.id);
+      })
+      .catch(() => {
+        if (alive) setBook(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  if (editor) {
+    return <div className="min-h-dvh bg-background">{children}</div>;
+  }
+
   return (
-    <div className="mx-auto min-h-dvh max-w-5xl px-5 pb-24 pt-6 md:pb-10">
-      <Link href="/books" className="text-sm text-muted underline">
-        Todos los libros
-      </Link>
-      <div className="mt-4">
-        <BookNav bookId={id} />
-      </div>
-      <div className="mt-6">{children}</div>
+    <div className="min-h-dvh bg-muted">
+      <AppHeader book={book} books={books} />
+      <div className="mx-auto max-w-lg px-4 py-4 pb-24">{children}</div>
+      <FloatingAddButton bookId={id} />
     </div>
   );
 }

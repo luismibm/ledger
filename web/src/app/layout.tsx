@@ -1,16 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Source_Sans_3 } from "next/font/google";
+import { Geist, Geist_Mono, Roboto_Slab } from "next/font/google";
 import "./globals.css";
+import { cn } from "@/lib/utils";
 
-const sans = Source_Sans_3({
-  variable: "--font-sans",
-  subsets: ["latin"],
-});
+const robotoSlab = Roboto_Slab({subsets:['latin'],variable:'--font-serif'});
 
-const serif = Fraunces({
-  variable: "--font-serif",
-  subsets: ["latin"],
-});
+const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
   title: "Ledger",
@@ -25,14 +21,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1f3a34",
+  themeColor: "#ffffff",
   width: "device-width",
   initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={`${sans.variable} ${serif.variable} h-full`}>
+    <html lang="es" className={cn("h-full font-sans", sans.variable, mono.variable, "font-serif", robotoSlab.variable)}>
       <body className="min-h-full">{children}</body>
     </html>
   );
