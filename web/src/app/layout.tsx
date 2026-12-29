@@ -16,19 +16,19 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Ledger",
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#1b2426",
   width: "device-width",
   initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={cn("h-full font-sans", sans.variable, mono.variable, "font-serif", robotoSlab.variable)}>
+    <html lang="es" className={cn("dark h-full font-sans", sans.variable, mono.variable, "font-serif", robotoSlab.variable)}>
       <body className="min-h-full">{children}</body>
     </html>
   );

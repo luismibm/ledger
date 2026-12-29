@@ -22,7 +22,7 @@ type DraftLine = {
 };
 
 const selectClass =
-  "h-10 w-full rounded-none border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50";
+  "h-10 w-full rounded-none border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50";
 
 function todayIso() {
   const now = new Date();
@@ -328,7 +328,7 @@ export default function NewJournalPage() {
           </div>
           {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
           <div className="mt-auto py-4">
-            <Button type="submit" className="h-11 w-full bg-foreground text-sm text-background hover:bg-foreground/90" disabled={saving}>
+            <Button type="submit" className="h-11 w-full text-sm" disabled={saving}>
               Guardar
             </Button>
           </div>
@@ -428,7 +428,7 @@ export default function NewJournalPage() {
             </div>
             <Button
               type="button"
-              className="h-11 w-full bg-foreground text-sm text-background hover:bg-foreground/90"
+              className="h-11 w-full text-sm"
               onClick={goNext}
             >
               Siguiente
@@ -493,7 +493,7 @@ export default function NewJournalPage() {
           <div className="mt-auto py-4">
             <Button
               type="submit"
-              className="h-11 w-full bg-foreground text-sm text-background hover:bg-foreground/90"
+              className="h-11 w-full text-sm"
               disabled={saving || !paymentId}
             >
               Guardar

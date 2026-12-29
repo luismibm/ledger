@@ -15,7 +15,7 @@ export function FloatingAddButton({ bookId }: { bookId: string }) {
     <Button
       size="icon-lg"
       nativeButton={false}
-      className="fixed right-4 bottom-5 z-40 size-12 rounded-full bg-foreground text-background shadow-lg hover:bg-foreground/90"
+      className="fixed right-4 bottom-5 z-40 size-12 rounded-full shadow-lg"
       render={<Link href={`/books/${bookId}/journals/new`} aria-label="Nuevo asiento" />}
     >
       <RiAddLine className="size-6" />

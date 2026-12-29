@@ -60,7 +60,7 @@ export function AppHeader({
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background">
+    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-lg items-center justify-between gap-3 px-4">
         <div className="flex min-w-0 items-baseline gap-2">
           <Link href={book ? `/books/${book.id}` : "/books"} className="text-base font-semibold">

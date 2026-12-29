@@ -36,7 +36,7 @@ export default function BookLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-dvh bg-muted">
+    <div className="min-h-dvh bg-background">
       <AppHeader book={book} books={books} />
       <div className="mx-auto max-w-lg px-4 py-4 pb-24">{children}</div>
       <FloatingAddButton bookId={id} />

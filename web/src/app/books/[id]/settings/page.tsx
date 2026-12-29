@@ -108,7 +108,7 @@ export default function SettingsPage() {
               required
             />
             <select
-              className="h-10 w-full rounded-none border border-input bg-transparent px-2.5 text-sm"
+              className="h-10 w-full rounded-none border border-input bg-card px-2.5 text-sm text-foreground"
               value={role}
               onChange={(e) => setRole(e.target.value as Member["role"])}
             >

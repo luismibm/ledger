@@ -64,11 +64,11 @@ export function RecentTransactionsModule({ bookId }: { bookId: string }) {
                 amountMinor={journal.amountMinor}
                 currency={journal.currency}
                 income={journal.income}
+                kind={journal.kind}
               />
             ))}
           </div>
           <Button
-            variant="secondary"
             className="mt-2 h-10 w-full text-sm"
             nativeButton={false}
             render={<Link href={`/books/${bookId}/journals`} />}

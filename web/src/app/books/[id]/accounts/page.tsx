@@ -5,9 +5,10 @@ import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const fieldClass =
-  "h-10 w-full rounded-none border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50";
 import { api, type Account, type Book } from "@/lib/api";
+
+const fieldClass =
+  "h-10 w-full rounded-none border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50";
 
 const ROOT_TYPES = [
   { value: "asset", label: "Activo" },
@@ -99,7 +100,7 @@ export default function AccountsPage() {
             style={{ paddingLeft: 12 + account.depth * 16 }}
           >
             <span>{account.name}</span>
-            <span className="text-sm text-muted-foreground">{account.root_type}</span>
+            <span className="text-sm text-primary/80">{account.root_type}</span>
           </li>
         ))}
       </ul>

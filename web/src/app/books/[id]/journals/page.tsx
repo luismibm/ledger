@@ -133,6 +133,7 @@ export default function JournalsPage() {
                     amountMinor={journal.amountMinor}
                     currency={journal.currency}
                     income={journal.income}
+                    kind={journal.kind}
                   />
                 ))}
               </div>

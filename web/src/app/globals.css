@@ -91,6 +91,9 @@
   html {
     @apply font-serif;
   }
+  html.dark {
+    color-scheme: dark;
+  }
   body {
     @apply min-h-full bg-background text-foreground;
   }
