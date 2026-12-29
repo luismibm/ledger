@@ -19,19 +19,24 @@ export default function LoginPage() {
     event.preventDefault();
     setPending(true);
     setError("");
-    const supabase = createClient();
-    const action =
-      mode === "in"
-        ? supabase.auth.signInWithPassword({ email, password })
-        : supabase.auth.signUp({ email, password });
-    const { error: authError } = await action;
-    setPending(false);
-    if (authError) {
-      setError(authError.message);
-      return;
+    try {
+      const supabase = createClient();
+      const action =
+        mode === "in"
+          ? supabase.auth.signInWithPassword({ email, password })
+          : supabase.auth.signUp({ email, password });
+      const { error: authError } = await action;
+      if (authError) {
+        setError(authError.message);
+        return;
+      }
+      router.replace("/books");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo iniciar sesión");
+    } finally {
+      setPending(false);
     }
-    router.replace("/books");
-    router.refresh();
   }
 
   return (
@@ -72,7 +77,7 @@ export default function LoginPage() {
             />
           </label>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <Button className="w-full" disabled={pending}>
+          <Button type="submit" className="w-full" disabled={pending}>
             {mode === "in" ? "Entrar" : "Crear cuenta"}
           </Button>
         </form>
