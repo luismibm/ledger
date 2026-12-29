@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"ledger/internal/auth"
 	"ledger/internal/store/postgres"
 )
 
@@ -32,6 +33,10 @@ func main() {
 	case "seed":
 		if err := store.Seed(ctx); err != nil {
 			fmt.Fprintf(os.Stderr, "seed: %v\n", err)
+			os.Exit(1)
+		}
+		if err := auth.EnsureDemoOwnerFromEnv(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "seed auth: %v\n", err)
 			os.Exit(1)
 		}
 		fmt.Println("demo books seeded")

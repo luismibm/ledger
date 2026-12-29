@@ -50,6 +50,8 @@ createdb ledger_test
 export DATABASE_URL='postgres://localhost:5432/ledger?sslmode=disable'
 export SUPABASE_URL='https://PROJECT_ID.supabase.co'
 export SUPABASE_PUBLISHABLE_KEY='sb_publishable_...'
+export SUPABASE_SECRET_KEY='sb_secret_...'
+export DEMO_OWNER_PASSWORD='choose-a-local-demo-password'
 go run ./cmd/ledger migrate
 go run ./cmd/ledger seed
 go test ./cmd/... ./internal/... ./db
