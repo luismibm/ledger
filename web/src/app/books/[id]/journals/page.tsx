@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { RiArrowLeftSLine, RiArrowRightSLine } from "@remixicon/react";
-import { TransactionRow } from "@/components/TransactionRow";
+import { SectionHeader } from "@/components/SectionHeader";
+import { TransactionNote } from "@/components/TransactionNote";
 import { api, type Account, type Book, type CashFlow, type Journal } from "@/lib/api";
 import {
   currentMonthKey,
@@ -16,6 +16,10 @@ import {
 } from "@/lib/dates";
 import { defaultMonth, indexAccounts, sortJournalsNewest, toJournalRow } from "@/lib/journal-view";
 import { formatMinorAbs } from "@/lib/money";
+
+function displayAmount(amountMinor: number, currency: string) {
+  return formatMinorAbs(amountMinor, currency).replace(/\u00a0/g, " ");
+}
 
 export default function JournalsPage() {
   const { id } = useParams<{ id: string }>();
@@ -87,57 +91,59 @@ export default function JournalsPage() {
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="month">
         <button
           type="button"
-          className="flex size-8 items-center justify-center text-muted-foreground"
+          className="nav"
           aria-label="Mes anterior"
           onClick={() => setMonth((current) => shiftMonth(current, -1))}
         >
-          <RiArrowLeftSLine className="size-5" />
+          ‹
         </button>
-        <div className="text-center">
-          <h1 className="text-base font-semibold">{formatMonthTitle(month)}</h1>
-          <p className="text-sm text-muted-foreground">
-            Ingresos {formatMinorAbs(flow?.income_minor ?? 0, currency)}
-            <span className="mx-2">Gastos {formatMinorAbs(flow?.expense_minor ?? 0, currency)}</span>
-          </p>
-        </div>
+        <span>{formatMonthTitle(month)}</span>
         <button
           type="button"
-          className="flex size-8 items-center justify-center text-muted-foreground"
+          className="nav"
           aria-label="Mes siguiente"
           onClick={() => setMonth((current) => shiftMonth(current, 1))}
         >
-          <RiArrowRightSLine className="size-5" />
+          ›
         </button>
       </div>
 
-      {loading ? <p className="text-sm text-muted-foreground">Cargando asientos…</p> : null}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <div className="slip">
+        <div>
+          <div className="l">Ingresos</div>
+          <div className="v">{displayAmount(flow?.income_minor ?? 0, currency)}</div>
+        </div>
+        <div>
+          <div className="l">Gastos</div>
+          <div className="v">{displayAmount(flow?.expense_minor ?? 0, currency)}</div>
+        </div>
+      </div>
+
+      {loading ? <p className="diario-status">Cargando asientos…</p> : null}
+      {error ? <p className="diario-status is-error">{error}</p> : null}
       {!loading && !error && groups.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No hay asientos en este mes.</p>
+        <p className="diario-status">No hay asientos en este mes.</p>
       ) : null}
 
       {!loading && !error && groups.length > 0 ? (
-        <div className="bg-card px-3 ring-1 ring-foreground/10">
+        <div className="notes">
           {groups.map((group) => (
-            <section key={group.date}>
-              <h2 className="pt-3 text-xs text-muted-foreground">{formatDayHeading(group.date)}</h2>
-              <div className="divide-y">
-                {group.rows.map((journal) => (
-                  <TransactionRow
-                    key={journal.id}
-                    title={journal.title}
-                    subtitle={journal.accountSubtitle}
-                    amountMinor={journal.amountMinor}
-                    currency={journal.currency}
-                    income={journal.income}
-                    kind={journal.kind}
-                  />
-                ))}
-              </div>
-            </section>
+            <div key={group.date} className="contents">
+              <SectionHeader label={formatDayHeading(group.date)} />
+              {group.rows.map((journal) => (
+                <TransactionNote
+                  key={journal.id}
+                  kind={journal.kind}
+                  concept={journal.title}
+                  account={journal.accountSubtitle}
+                  amountMinor={journal.amountMinor}
+                  currency={journal.currency}
+                />
+              ))}
+            </div>
           ))}
         </div>
       ) : null}

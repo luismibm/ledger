@@ -11,6 +11,7 @@ export default function BookLayout({ children }: { children: ReactNode }) {
   const { id } = useParams<{ id: string }>();
   const pathname = usePathname();
   const editor = pathname.endsWith("/journals/new");
+  const journal = pathname === `/books/${id}/journals`;
   const [book, setBook] = useState<Book | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
 
@@ -38,7 +39,7 @@ export default function BookLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-background">
       <AppHeader book={book} books={books} />
-      <div className="mx-auto max-w-lg px-4 py-4 pb-24">{children}</div>
+      <div className={journal ? "mx-auto max-w-lg" : "mx-auto max-w-lg px-4 py-4 pb-24"}>{children}</div>
       <FloatingAddButton bookId={id} />
     </div>
   );

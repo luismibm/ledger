@@ -69,7 +69,8 @@ export function RecentTransactionsModule({ bookId }: { bookId: string }) {
             ))}
           </div>
           <Button
-            className="mt-2 h-10 w-full text-sm"
+            variant="outline"
+            className="mt-2 w-full"
             nativeButton={false}
             render={<Link href={`/books/${bookId}/journals`} />}
           >
