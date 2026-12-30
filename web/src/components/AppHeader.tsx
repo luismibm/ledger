@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { RiArrowDownSLine } from "@remixicon/react";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,45 +58,42 @@ export function AppHeader({
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-lg items-center justify-between gap-3 px-4">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <Link href={book ? `/books/${book.id}` : "/books"} className="text-base font-semibold">
-            Ledger
-          </Link>
-          {book ? <span className="truncate text-sm text-muted-foreground">{book.name}</span> : null}
-        </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-8 px-3 text-sm" />}>
-            {section}
-            <RiArrowDownSLine />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52 min-w-52">
-            <DropdownMenuGroup>
-              {sections.map((item) => (
-                <DropdownMenuItem
-                  key={item.label}
-                  render={book ? <Link href={`/books/${book.id}${item.href}`} /> : undefined}
-                  disabled={!book}
-                >
-                  {item.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Libro</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={book?.id ?? ""} onValueChange={switchBook}>
-                {books.map((item) => (
-                  <DropdownMenuRadioItem key={item.id} value={item.id}>
-                    {item.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+    <header className="ph-top">
+      <div>
+        <Link href={book ? `/books/${book.id}` : "/books"} className="w">
+          Ledger
+        </Link>
+        {book ? <span className="b">{book.name}</span> : null}
       </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<button type="button" className="sec" />}>
+          {section}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52 min-w-52">
+          <DropdownMenuGroup>
+            {sections.map((item) => (
+              <DropdownMenuItem
+                key={item.label}
+                render={book ? <Link href={`/books/${book.id}${item.href}`} /> : undefined}
+                disabled={!book}
+              >
+                {item.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Libro</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={book?.id ?? ""} onValueChange={switchBook}>
+              {books.map((item) => (
+                <DropdownMenuRadioItem key={item.id} value={item.id}>
+                  {item.name}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </header>
   );
 }

@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Roboto_Slab } from "next/font/google";
+import { IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
-import { cn } from "@/lib/utils";
 
-const robotoSlab = Roboto_Slab({subsets:['latin'],variable:'--font-serif'});
-
-const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
-const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-plex",
+});
 
 export const metadata: Metadata = {
   title: "Ledger",
@@ -16,19 +16,19 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Ledger",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1b2426",
+  themeColor: "#D8C7AC",
   width: "device-width",
   initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={cn("dark h-full font-sans", sans.variable, mono.variable, "font-serif", robotoSlab.variable)}>
+    <html lang="es" className={`h-full ${plexMono.variable}`}>
       <body className="min-h-full">{children}</body>
     </html>
   );
