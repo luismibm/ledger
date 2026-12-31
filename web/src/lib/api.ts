@@ -89,3 +89,11 @@ export type Member = {
   display_name: string;
   role: "owner" | "member" | "viewer";
 };
+
+export type IndexaKey = {
+  provider: "indexa";
+  configured: boolean;
+  prefix?: string;
+  created_at?: string;
+  rotated_at?: string | null;
+};

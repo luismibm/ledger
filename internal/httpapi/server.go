@@ -38,6 +38,9 @@ type Ledger interface {
 	UpsertMember(ctx context.Context, tenantID domain.ID, email domain.Email, role domain.Role) (postgres.Member, error)
 	RemoveMember(ctx context.Context, tenantID, userID domain.ID) error
 	CountOwners(ctx context.Context, tenantID domain.ID) (int, error)
+	SaveProviderCredential(ctx context.Context, tenantID domain.ID, provider, plaintext string) (postgres.ProviderCredentialMeta, error)
+	ProviderCredentialMeta(ctx context.Context, tenantID domain.ID, provider string) (postgres.ProviderCredentialMeta, error)
+	DeleteProviderCredential(ctx context.Context, tenantID domain.ID, provider string) error
 }
 
 type Server struct {
@@ -68,6 +71,9 @@ func New(ledger Ledger, verifier auth.Verifier) *Server {
 	s.mux.HandleFunc("GET /api/books/{tenantID}/members", s.listMembers)
 	s.mux.HandleFunc("POST /api/books/{tenantID}/members", s.addMember)
 	s.mux.HandleFunc("DELETE /api/books/{tenantID}/members/{userID}", s.removeMember)
+	s.mux.HandleFunc("GET /api/books/{tenantID}/indexa-key", s.getIndexaKey)
+	s.mux.HandleFunc("PUT /api/books/{tenantID}/indexa-key", s.putIndexaKey)
+	s.mux.HandleFunc("DELETE /api/books/{tenantID}/indexa-key", s.deleteIndexaKey)
 	return s
 }
 
@@ -530,6 +536,86 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }
 
+func (s *Server) getIndexaKey(w http.ResponseWriter, r *http.Request) {
+	_, _, tenant, ok := s.requireSecrets(w, r)
+	if !ok {
+		return
+	}
+	meta, err := s.ledger.ProviderCredentialMeta(r.Context(), tenant.ID, "indexa")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, indexaKeyJSON(meta))
+}
+
+func (s *Server) putIndexaKey(w http.ResponseWriter, r *http.Request) {
+	_, _, tenant, ok := s.requireSecrets(w, r)
+	if !ok {
+		return
+	}
+	if r.URL.Query().Get("api_key") != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "api_key must be sent in the JSON body"})
+		return
+	}
+	var req struct {
+		APIKey string `json:"api_key"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	meta, err := s.ledger.SaveProviderCredential(r.Context(), tenant.ID, "indexa", req.APIKey)
+	req.APIKey = ""
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, indexaKeyJSON(meta))
+}
+
+func (s *Server) deleteIndexaKey(w http.ResponseWriter, r *http.Request) {
+	_, _, tenant, ok := s.requireSecrets(w, r)
+	if !ok {
+		return
+	}
+	if err := s.ledger.DeleteProviderCredential(r.Context(), tenant.ID, "indexa"); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *Server) requireSecrets(w http.ResponseWriter, r *http.Request) (domain.User, domain.Membership, domain.Tenant, bool) {
+	user, membership, tenant, ok := s.requireBook(w, r, false)
+	if !ok {
+		return domain.User{}, domain.Membership{}, domain.Tenant{}, false
+	}
+	if err := membership.AuthorizeManageSecrets(); err != nil {
+		writeError(w, err)
+		return domain.User{}, domain.Membership{}, domain.Tenant{}, false
+	}
+	return user, membership, tenant, true
+}
+
+func indexaKeyJSON(meta postgres.ProviderCredentialMeta) map[string]any {
+	body := map[string]any{
+		"provider":   "indexa",
+		"configured": meta.Configured,
+	}
+	if !meta.Configured {
+		return body
+	}
+	body["prefix"] = meta.Prefix
+	body["created_at"] = meta.CreatedAt.UTC().Format(time.RFC3339)
+	if meta.RotatedAt != nil {
+		body["rotated_at"] = meta.RotatedAt.UTC().Format(time.RFC3339)
+	} else {
+		body["rotated_at"] = nil
+	}
+	return body
+}
+
 func (s *Server) requireManage(w http.ResponseWriter, r *http.Request) (domain.User, domain.Membership, domain.Tenant, bool) {
 	user, membership, tenant, ok := s.requireBook(w, r, false)
 	if !ok {
@@ -743,6 +829,8 @@ func writeError(w http.ResponseWriter, err error) {
 		status = http.StatusForbidden
 	case errors.Is(err, domain.ErrConflict):
 		status = http.StatusConflict
+	case errors.Is(err, domain.ErrSecretsUnavailable):
+		status = http.StatusServiceUnavailable
 	case errors.Is(err, domain.ErrInvalidID),
 		errors.Is(err, domain.ErrInvalidCurrency),
 		errors.Is(err, domain.ErrInvalidCountry),
@@ -762,7 +850,8 @@ func writeError(w http.ResponseWriter, err error) {
 		errors.Is(err, domain.ErrCurrencyMismatch),
 		errors.Is(err, domain.ErrInvalidTransition),
 		errors.Is(err, domain.ErrReconciled),
-		errors.Is(err, domain.ErrRejected):
+		errors.Is(err, domain.ErrRejected),
+		errors.Is(err, domain.ErrInvalidSecret):
 		status = http.StatusBadRequest
 	default:
 		if strings.Contains(err.Error(), "date must be") || strings.Contains(err.Error(), "invalid json") {

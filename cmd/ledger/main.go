@@ -11,7 +11,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintf(os.Stderr, "usage: ledger <migrate|seed>\n")
+		fmt.Fprintf(os.Stderr, "usage: ledger <migrate|upgrade|seed>\n")
 		os.Exit(2)
 	}
 
@@ -30,6 +30,12 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("schema applied")
+	case "upgrade":
+		if err := store.Upgrade(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "upgrade: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("migrations applied")
 	case "seed":
 		if err := store.Seed(ctx); err != nil {
 			fmt.Fprintf(os.Stderr, "seed: %v\n", err)
@@ -41,7 +47,7 @@ func main() {
 		}
 		fmt.Println("demo books seeded")
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q\nusage: ledger <migrate|seed>\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "unknown command %q\nusage: ledger <migrate|upgrade|seed>\n", os.Args[1])
 		os.Exit(2)
 	}
 }

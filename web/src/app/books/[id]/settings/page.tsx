@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { api, type Book, type Member } from "@/lib/api";
+import { api, type Book, type IndexaKey, type Member } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
 
 export default function SettingsPage() {
@@ -13,26 +13,32 @@ export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Member["role"]>("member");
   const [error, setError] = useState("");
+  const [indexaKey, setIndexaKey] = useState<IndexaKey | null>(null);
+  const [apiKey, setApiKey] = useState("");
 
   async function load() {
-    const [nextBook, payload] = await Promise.all([
-      api<Book>(`/api/books/${id}`),
-      api<{ members: Member[] }>(`/api/books/${id}/members`),
-    ]);
+    const nextBook = await api<Book>(`/api/books/${id}`);
+    const payload = await api<{ members: Member[] }>(`/api/books/${id}/members`);
     setBook(nextBook);
     setMembers(payload.members);
+    if (nextBook.role === "owner") {
+      setIndexaKey(await api<IndexaKey>(`/api/books/${id}/indexa-key`));
+    } else {
+      setIndexaKey(null);
+    }
   }
 
   useEffect(() => {
     let alive = true;
-    Promise.all([
-      api<Book>(`/api/books/${id}`),
-      api<{ members: Member[] }>(`/api/books/${id}/members`),
-    ])
-      .then(([nextBook, payload]) => {
+    api<Book>(`/api/books/${id}`)
+      .then(async (nextBook) => {
+        const payload = await api<{ members: Member[] }>(`/api/books/${id}/members`);
+        const nextKey =
+          nextBook.role === "owner" ? await api<IndexaKey>(`/api/books/${id}/indexa-key`) : null;
         if (!alive) return;
         setBook(nextBook);
         setMembers(payload.members);
+        setIndexaKey(nextKey);
       })
       .catch((err: unknown) => {
         if (alive) {
@@ -67,6 +73,30 @@ export default function SettingsPage() {
     }
   }
 
+  async function saveIndexaKey(event: FormEvent) {
+    event.preventDefault();
+    try {
+      const saved = await api<IndexaKey>(`/api/books/${id}/indexa-key`, {
+        method: "PUT",
+        body: JSON.stringify({ api_key: apiKey }),
+      });
+      setApiKey("");
+      setIndexaKey(saved);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo guardar la clave");
+    }
+  }
+
+  async function deleteIndexaKey() {
+    try {
+      await api(`/api/books/${id}/indexa-key`, { method: "DELETE" });
+      setApiKey("");
+      setIndexaKey({ provider: "indexa", configured: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo borrar la clave");
+    }
+  }
+
   async function signOut() {
     await createClient().auth.signOut();
     router.replace("/login");
@@ -95,6 +125,48 @@ export default function SettingsPage() {
           </div>
         ))}
       </div>
+
+      {book?.role === "owner" ? (
+        <>
+          <div className="sec-h" style={{ marginTop: 16 }}>
+            <span>Indexa</span>
+          </div>
+          {indexaKey?.configured ? (
+            <div className="grp">
+              <div className="r">
+                <div className="tx">
+                  <div className="a">{indexaKey.prefix}…</div>
+                  <div className="b">
+                    Guardada {indexaKey.created_at ? new Date(indexaKey.created_at).toLocaleString("es-ES") : ""}
+                    {indexaKey.rotated_at ? ` · rotada ${new Date(indexaKey.rotated_at).toLocaleString("es-ES")}` : ""}
+                  </div>
+                </div>
+                <button type="button" className="link" style={{ background: "none", border: 0 }} onClick={() => void deleteIndexaKey()}>
+                  Borrar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="status">Este libro aún no tiene clave de Indexa.</p>
+          )}
+          <form onSubmit={saveIndexaKey} className="form" autoComplete="off">
+            <label className="fr">
+              <span className="k">Clave API</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                placeholder={indexaKey?.configured ? "nueva clave" : "pegar clave"}
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                required
+              />
+            </label>
+            <button type="submit" className="key save" style={{ width: "calc(100% - 24px)", margin: 12 }}>
+              {indexaKey?.configured ? "Rotar" : "Guardar"}
+            </button>
+          </form>
+        </>
+      ) : null}
 
       {book?.role === "owner" ? (
         <form onSubmit={addMember} className="form" style={{ marginTop: 16 }}>

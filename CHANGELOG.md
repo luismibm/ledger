@@ -51,6 +51,12 @@ Estado: hecha.
 
 - 2026-12-28 19:09 +0100 — PWA responsive en `web/`: login con Supabase Auth, libros, plan de cuentas, asientos, conciliación, flujo, saldos y miembros. La API incorpora alta, listado y baja de miembros.
 
+## Clave Indexa del libro
+
+Estado: hecha en código; falta aplicar `ledger upgrade` y `LEDGER_MASTER_KEY` en el servidor.
+
+- La clave API de Indexa se guarda en el libro, cifrada en reposo. Solo el owner la crea, rota o borra. Tras guardarla la API lista prefijo y fechas.
+
 ## Fase 6 — Publicación
 
 Estado: pendiente.

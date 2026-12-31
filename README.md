@@ -25,7 +25,7 @@ db/seed.sql               demo books Casa and Partner
 web/                      Next.js PWA
 ```
 
-`internal/` is private to this module. `cmd/api` can import it; other projects cannot. The database connection lives there because it is application code, not a public API. `migrate` recreates the `public` schema.
+`internal/` is private to this module. `cmd/api` can import it; other projects cannot. The database connection lives there because it is application code, not a public API. `migrate` recreates the `public` schema and is for local reset only. Production applies additive files with `ledger upgrade`.
 
 ## Convention
 
@@ -52,6 +52,7 @@ export SUPABASE_URL='https://PROJECT_ID.supabase.co'
 export SUPABASE_PUBLISHABLE_KEY='sb_publishable_...'
 export SUPABASE_SECRET_KEY='sb_secret_...'
 export DEMO_OWNER_PASSWORD='choose-a-local-demo-password'
+export LEDGER_MASTER_KEY='replace-with-base64-32-byte-key'
 go run ./cmd/ledger migrate
 go run ./cmd/ledger seed
 go test ./cmd/... ./internal/... ./db
@@ -72,6 +73,8 @@ curl -s -H "Authorization: Bearer $ACCESS_TOKEN" localhost:8080/api/books
 
 The API verifies the JWT with Supabase (`GetClaims`: JWKS for asymmetric keys, Auth server fallback for legacy HS256). It binds `users.auth_id` to the token subject and `users.email` to the token email. Demo rows match on email the first time that address signs in. Credentials stay in Supabase Auth.
 
+The Indexa API key belongs to a book, not to the login account. Only the book owner can save, rotate, list, or delete it. After save the API returns a prefix and dates. The server encrypts the key with `LEDGER_MASTER_KEY` before it is stored. Apply that table on an existing database with `go run ./cmd/ledger upgrade`. Do not run `ledger migrate` against production: that command drops the schema.
+
 | Method | Path | Access |
 | --- | --- | --- |
 | GET | `/api/healthz` | public |
@@ -90,6 +93,7 @@ The API verifies the JWT with Supabase (`GetClaims`: JWKS for asymmetric keys, A
 | GET | `/api/books/{id}/members` | membership |
 | POST | `/api/books/{id}/members` | owner |
 | DELETE | `/api/books/{id}/members/{userID}` | owner |
+| GET, PUT, DELETE | `/api/books/{id}/indexa-key` | owner |
 
 Cash flow counts income, expenses, surplus, and savings moved onto `broker` asset accounts in asset-only journals.
 

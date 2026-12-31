@@ -79,6 +79,10 @@ func (r Role) CanManageMembers() bool {
 	return r == RoleOwner
 }
 
+func (r Role) CanManageSecrets() bool {
+	return r == RoleOwner
+}
+
 // Membership binds a user to a book. A user may belong to several tenants:
 // a personal book, a partner's book, or a shared household book.
 type Membership struct {
@@ -126,6 +130,17 @@ func (m Membership) AuthorizeManageMembers() error {
 	}
 	if !m.Role.CanManageMembers() {
 		return fmt.Errorf("%w: %s cannot manage members", ErrAccessDenied, m.Role)
+	}
+	return nil
+}
+
+// AuthorizeManageSecrets allows only the book owner to create, rotate, list, or delete provider secrets.
+func (m Membership) AuthorizeManageSecrets() error {
+	if err := m.Validate(); err != nil {
+		return err
+	}
+	if !m.Role.CanManageSecrets() {
+		return fmt.Errorf("%w: %s cannot manage secrets", ErrAccessDenied, m.Role)
 	}
 	return nil
 }

@@ -205,3 +205,106 @@ func TestSeedIsReRunnable(t *testing.T) {
 		t.Fatalf("second seed: %v", err)
 	}
 }
+
+func TestUpgradeAddsProviderCredentialsWithoutWiping(t *testing.T) {
+	store := testStore(t)
+	seedBooks(t, store)
+	ctx := context.Background()
+
+	var tenantsBefore int
+	if err := store.pool.QueryRow(ctx, `SELECT count(*) FROM tenants`).Scan(&tenantsBefore); err != nil {
+		t.Fatal(err)
+	}
+	if tenantsBefore != 2 {
+		t.Fatalf("tenants before %d", tenantsBefore)
+	}
+
+	if _, err := store.pool.Exec(ctx, `DROP TABLE IF EXISTS provider_credentials`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.pool.Exec(ctx, `DELETE FROM schema_migrations WHERE version = '001_provider_credentials'`); err != nil {
+		// schema_migrations may not exist yet on this assertion path; Upgrade must create it.
+		if !strings.Contains(err.Error(), "schema_migrations") {
+			t.Fatal(err)
+		}
+	}
+
+	if err := store.Upgrade(ctx); err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+
+	var tenantsAfter, books int
+	if err := store.pool.QueryRow(ctx, `SELECT count(*) FROM tenants`).Scan(&tenantsAfter); err != nil {
+		t.Fatal(err)
+	}
+	if tenantsAfter != tenantsBefore {
+		t.Fatalf("upgrade wiped tenants: before %d after %d", tenantsBefore, tenantsAfter)
+	}
+	if err := store.pool.QueryRow(ctx, `SELECT count(*) FROM tenants WHERE name = 'Casa'`).Scan(&books); err != nil {
+		t.Fatal(err)
+	}
+	if books != 1 {
+		t.Fatal("Casa book missing after upgrade")
+	}
+
+	var table string
+	if err := store.pool.QueryRow(ctx, `SELECT to_regclass('public.provider_credentials')`).Scan(&table); err != nil {
+		t.Fatal(err)
+	}
+	if table != "provider_credentials" {
+		t.Fatalf("provider_credentials missing after upgrade: %q", table)
+	}
+
+	if err := store.Upgrade(ctx); err != nil {
+		t.Fatalf("second upgrade: %v", err)
+	}
+}
+
+func TestProviderCredentialCiphertextIsNotPlaintextAndStaysOnTenant(t *testing.T) {
+	store := testStore(t)
+	seedBooks(t, store)
+	ctx := context.Background()
+	t.Setenv("LEDGER_MASTER_KEY", "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=")
+
+	plain := "idxa-fixture-not-real"
+	if _, err := store.SaveProviderCredential(ctx, casaTenant, "indexa", plain); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	var ciphertext []byte
+	var tenant string
+	if err := store.pool.QueryRow(ctx, `
+		SELECT tenant_id::text, ciphertext
+		  FROM provider_credentials
+		 WHERE tenant_id = $1
+		   AND provider = 'indexa'
+	`, casaTenant).Scan(&tenant, &ciphertext); err != nil {
+		t.Fatal(err)
+	}
+	if tenant != casaTenant {
+		t.Fatalf("stored tenant %s", tenant)
+	}
+	if strings.Contains(string(ciphertext), plain) {
+		t.Fatal("database stored the Indexa key in plaintext")
+	}
+
+	got, err := store.ProviderSecret(ctx, casaTenant, "indexa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != plain {
+		t.Fatalf("decrypt %q", got)
+	}
+
+	if _, err := store.ProviderSecret(ctx, partnerTenant, "indexa"); err == nil {
+		t.Fatal("partner book must not decrypt Casa's Indexa key")
+	}
+
+	meta, err := store.ProviderCredentialMeta(ctx, partnerTenant, "indexa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.Configured {
+		t.Fatal("partner book listed Casa's Indexa key")
+	}
+}

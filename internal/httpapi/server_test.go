@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"ledger/internal/auth"
@@ -45,8 +46,12 @@ func testVerifier() stubVerifier {
 	}
 }
 
+const testMasterKey = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
+const fixtureIndexaKey = "idxa-fixture-not-real"
+
 func testAPI(t *testing.T) http.Handler {
 	t.Helper()
+	t.Setenv("LEDGER_MASTER_KEY", testMasterKey)
 	url := testDatabaseURL()
 	store, err := postgres.Open(context.Background(), url)
 	if err != nil {
@@ -293,5 +298,173 @@ func TestCreatePostedJournalAndBalances(t *testing.T) {
 	// opening 250000 + salary 185000 - indexa 30000 - groceries 4250 - dinner 6400 + feb 10000
 	if checking != 404350 {
 		t.Fatalf("checking balance %d", checking)
+	}
+}
+
+func TestOwnerSavesIndexaKeyAndNeverSeesSecretAgain(t *testing.T) {
+	h := testAPI(t)
+
+	rec := doJSON(t, h, http.MethodPut, "/api/books/"+casaTenant+"/indexa-key", ownerToken, map[string]any{
+		"api_key": fixtureIndexaKey,
+	})
+	if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
+		t.Fatalf("save status %d body %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), fixtureIndexaKey) {
+		t.Fatalf("save response leaked secret: %s", rec.Body.String())
+	}
+	var saved struct {
+		Provider   string  `json:"provider"`
+		Configured bool    `json:"configured"`
+		Prefix     string  `json:"prefix"`
+		CreatedAt  string  `json:"created_at"`
+		RotatedAt  *string `json:"rotated_at"`
+		APIKey     string  `json:"api_key"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.APIKey != "" {
+		t.Fatal("save response must not include api_key")
+	}
+	if saved.Provider != "indexa" || !saved.Configured || saved.Prefix != "idxa" || saved.CreatedAt == "" {
+		t.Fatalf("save payload %+v", saved)
+	}
+
+	rec = doJSON(t, h, http.MethodGet, "/api/books/"+casaTenant+"/indexa-key", ownerToken, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status %d body %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), fixtureIndexaKey) {
+		t.Fatalf("list response leaked secret: %s", rec.Body.String())
+	}
+	var listed struct {
+		Prefix    string `json:"prefix"`
+		CreatedAt string `json:"created_at"`
+		APIKey    string `json:"api_key"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if listed.APIKey != "" || listed.Prefix != "idxa" || listed.CreatedAt == "" {
+		t.Fatalf("list payload %+v body %s", listed, rec.Body.String())
+	}
+}
+
+func TestMemberAndViewerCannotReadIndexaKey(t *testing.T) {
+	h := testAPI(t)
+	insertViewer(t)
+	rec := doJSON(t, h, http.MethodPut, "/api/books/"+casaTenant+"/indexa-key", ownerToken, map[string]any{
+		"api_key": fixtureIndexaKey,
+	})
+	if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
+		t.Fatalf("owner save status %d body %s", rec.Code, rec.Body.String())
+	}
+
+	for _, token := range []string{partnerToken, viewerToken} {
+		rec = doJSON(t, h, http.MethodGet, "/api/books/"+casaTenant+"/indexa-key", token, nil)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("read with %s status %d body %s", token, rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), fixtureIndexaKey) {
+			t.Fatalf("forbidden read leaked secret: %s", rec.Body.String())
+		}
+		rec = doJSON(t, h, http.MethodPut, "/api/books/"+casaTenant+"/indexa-key", token, map[string]any{
+			"api_key": fixtureIndexaKey,
+		})
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("write with %s status %d body %s", token, rec.Code, rec.Body.String())
+		}
+		rec = doJSON(t, h, http.MethodDelete, "/api/books/"+casaTenant+"/indexa-key", token, nil)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("delete with %s status %d body %s", token, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestOtherBookCannotReadIndexaKey(t *testing.T) {
+	h := testAPI(t)
+	rec := doJSON(t, h, http.MethodPut, "/api/books/"+casaTenant+"/indexa-key", ownerToken, map[string]any{
+		"api_key": fixtureIndexaKey,
+	})
+	if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
+		t.Fatalf("owner save status %d body %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, h, http.MethodGet, "/api/books/"+casaTenant+"/indexa-key", partnerToken, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("partner reading casa key status %d body %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, h, http.MethodGet, "/api/books/"+partnerBook+"/indexa-key", ownerToken, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("casa owner reading partner key status %d body %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, h, http.MethodGet, "/api/books/"+partnerBook+"/indexa-key", partnerToken, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("partner owner list status %d body %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), fixtureIndexaKey) {
+		t.Fatalf("partner list leaked casa secret: %s", rec.Body.String())
+	}
+	var listed struct {
+		Configured bool   `json:"configured"`
+		Prefix     string `json:"prefix"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if listed.Configured || listed.Prefix != "" {
+		t.Fatalf("partner book must not inherit casa key: %+v", listed)
+	}
+}
+
+func TestOwnerCanRotateAndDeleteIndexaKey(t *testing.T) {
+	h := testAPI(t)
+	rec := doJSON(t, h, http.MethodPut, "/api/books/"+casaTenant+"/indexa-key", ownerToken, map[string]any{
+		"api_key": fixtureIndexaKey,
+	})
+	if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
+		t.Fatalf("save status %d body %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, h, http.MethodPut, "/api/books/"+casaTenant+"/indexa-key", ownerToken, map[string]any{
+		"api_key": "idxa-rotated-fixture",
+	})
+	if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
+		t.Fatalf("rotate status %d body %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "idxa-rotated-fixture") || strings.Contains(rec.Body.String(), fixtureIndexaKey) {
+		t.Fatalf("rotate response leaked secret: %s", rec.Body.String())
+	}
+	var rotated struct {
+		Prefix    string  `json:"prefix"`
+		RotatedAt *string `json:"rotated_at"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &rotated); err != nil {
+		t.Fatal(err)
+	}
+	if rotated.Prefix != "idxa" || rotated.RotatedAt == nil || *rotated.RotatedAt == "" {
+		t.Fatalf("rotate payload %+v", rotated)
+	}
+
+	rec = doJSON(t, h, http.MethodDelete, "/api/books/"+casaTenant+"/indexa-key", ownerToken, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete status %d body %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doJSON(t, h, http.MethodGet, "/api/books/"+casaTenant+"/indexa-key", ownerToken, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list after delete status %d body %s", rec.Code, rec.Body.String())
+	}
+	var listed struct {
+		Configured bool `json:"configured"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if listed.Configured {
+		t.Fatal("deleted key must not stay configured")
 	}
 }
