@@ -15,7 +15,7 @@ Phases and the hosted end state live in [CHANGELOG.md](CHANGELOG.md).
 
 ```
 cmd/api/                  HTTP API on PORT (default :8080)
-cmd/ledger/               apply the schema and seed the demo books
+cmd/ledger/               apply the schema, additive upgrades, and seed the demo books
 internal/auth/            Supabase Auth JWT verification
 internal/domain/          aggregates, value objects, and invariants
 internal/httpapi/         JSON routes and membership checks
@@ -113,6 +113,16 @@ Open `http://localhost:3000`. The PWA talks to the Go API through `/api`. On the
 A Next.js PWA and the Go API in one Vercel project, same git repo, two services. `/api` goes to Go and the rest to Next.js. PostgreSQL and Auth stay on Supabase Free.
 
 The Go API reads `DATABASE_URL` through the Supabase transaction pooler. Login stays outside the `users` table and binds to `users.email`.
+
+## Production migrations
+
+Merge [PR #3](https://github.com/luismibm/ledger/pull/3) first. That change adds `ledger upgrade` and the additive SQL. Then merge the workflow in `.github/workflows/upgrade.yml`.
+
+Set the GitHub Actions secret `DATABASE_URL` once. The CLI reads only `DATABASE_URL`. Use a direct Postgres connection or the Supabase session pooler (port 5432). GitHub-hosted runners are IPv4; the session pooler is the usual choice when the direct host is IPv6-only. The Vercel API uses `DATABASE_URL` through the transaction pooler (port 6543). That 6543 URL is for the API.
+
+After this workflow is on `main`, every update of `main` runs the job: check out that commit, install Go, fail if the `DATABASE_URL` secret is missing, then `go run ./cmd/ledger upgrade` against production Supabase Postgres. `workflow_dispatch` reruns the same job. The job applies pending additive migrations. It never runs `ledger migrate` and it never applies `db/schema.sql`. The workflow does not print the connection string.
+
+Vercel still needs `LEDGER_MASTER_KEY` as a runtime secret. The migration does not use that key.
 
 ## Own your data
 

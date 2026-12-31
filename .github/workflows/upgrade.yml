@@ -1,0 +1,62 @@
+# Apply pending additive migrations to production Postgres when main is updated.
+#
+# How it runs:
+# 1. A push or merge to main checks out that commit (workflow_dispatch reruns it).
+# 2. The job fails if the GitHub Actions secret DATABASE_URL is missing.
+# 3. It runs `go run ./cmd/ledger upgrade` against that URL.
+#
+# DATABASE_URL must be a direct connection or the session pooler (port 5432).
+# The Vercel API uses the transaction pooler (port 6543); do not copy that URL here
+# unless it is already a 5432 URL. The CLI reads only DATABASE_URL.
+#
+# This workflow never runs `ledger migrate` and never applies db/schema.sql.
+# LEDGER_MASTER_KEY is a Vercel runtime secret and is not used here.
+
+name: Upgrade production database
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-production-database
+  cancel-in-progress: false
+
+jobs:
+  upgrade:
+    name: ledger upgrade
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Require DATABASE_URL
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL GitHub Actions secret is missing."
+            exit 1
+          fi
+          echo "DATABASE_URL is set."
+
+      - name: Apply pending additive migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          go run ./cmd/ledger upgrade 2>&1 | sed -E \
+            -e 's#postgres(ql)?://[^[:space:]]+#postgres://[redacted]#g' \
+            -e 's#(password|passwd)=[^[:space:]]+#\1=[redacted]#g'
