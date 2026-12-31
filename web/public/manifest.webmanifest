@@ -4,8 +4,8 @@
   "description": "Libro de partida doble",
   "start_url": "/books",
   "display": "standalone",
-  "background_color": "#1b2426",
-  "theme_color": "#1b2426",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "lang": "es",
   "icons": [
     {

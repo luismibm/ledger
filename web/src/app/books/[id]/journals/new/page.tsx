@@ -1,16 +1,13 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { RiArrowLeftSLine, RiCloseLine } from "@remixicon/react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { api, type Account, type Book } from "@/lib/api";
-import { formatShortDate } from "@/lib/dates";
-import { accountPath, indexAccounts, isFunding, postingAccounts } from "@/lib/journal-view";
-import { formatMinor, formatMinorAbs, formatMinorOutflow, parseMajorToMinor } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import { Glyph } from "@/components/Glyph";
+import { api, type Account, type Balance, type Book } from "@/lib/api";
+import { indexAccounts, isFunding, postingAccounts } from "@/lib/journal-view";
+import { categoryLook, groupLook } from "@/lib/look";
+import { formatMinorAbs, parseMajorToMinor } from "@/lib/money";
+import { accountGroup, balanceOf, parentLabel } from "@/lib/wealth";
 
 type Kind = "gasto" | "ingreso" | "transferencia";
 
@@ -21,18 +18,14 @@ type DraftLine = {
   accountId: string;
 };
 
-const selectClass =
-  "h-10 w-full rounded-none border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50";
-
 function todayIso() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-function parsePositiveMinor(raw: string) {
-  const minor = parseMajorToMinor(raw.replace(/[^\d,.-]/g, ""));
-  if (minor <= 0) throw new Error("Importe no válido");
-  return minor;
+function displayAmount(raw: string) {
+  if (!raw) return "0";
+  return raw;
 }
 
 export default function NewJournalPage() {
@@ -40,18 +33,20 @@ export default function NewJournalPage() {
   const router = useRouter();
   const [book, setBook] = useState<Book | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [balances, setBalances] = useState<Balance[]>([]);
   const [kind, setKind] = useState<Kind>("gasto");
-  const [step, setStep] = useState<1 | 2>(1);
+  const [split, setSplit] = useState(false);
+  const [addingLine, setAddingLine] = useState(false);
   const [description, setDescription] = useState("");
   const [date, setDate] = useState(todayIso);
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [amount, setAmount] = useState("");
   const [lineConcept, setLineConcept] = useState("");
-  const [lineAccount, setLineAccount] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [paymentId, setPaymentId] = useState("");
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
-  const [transferAmount, setTransferAmount] = useState("");
+  const [picking, setPicking] = useState<"payment" | "from" | "to" | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -59,116 +54,92 @@ export default function NewJournalPage() {
     Promise.all([
       api<Book>(`/api/books/${id}`),
       api<{ accounts: Account[] }>(`/api/books/${id}/accounts`),
+      api<{ balances: Balance[] }>(`/api/books/${id}/balances`),
     ])
-      .then(([nextBook, payload]) => {
-        const nextAccounts = postingAccounts(payload.accounts);
-        const funding = nextAccounts.filter((account) => isFunding(account));
+      .then(([nextBook, payload, balancePayload]) => {
+        const nextAccounts = payload.accounts;
+        const funding = postingAccounts(nextAccounts).filter((account) => isFunding(account));
         setBook(nextBook);
         setAccounts(nextAccounts);
+        setBalances(balancePayload.balances);
         setFromId((current) => current || funding[0]?.id || "");
         setToId((current) => current || funding[1]?.id || funding[0]?.id || "");
+        setPaymentId((current) => current || funding[0]?.id || "");
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "No se pudo preparar el asiento");
+        setError(err instanceof Error ? err.message : "No se pudo preparar el movimiento");
       });
   }, [id]);
 
   const byId = useMemo(() => indexAccounts(accounts), [accounts]);
   const currency = book?.base_currency ?? "EUR";
-  const categoryAccounts = accounts.filter((account) =>
+  const posting = postingAccounts(accounts);
+  const categoryAccounts = posting.filter((account) =>
     kind === "ingreso" ? account.root_type === "income" : account.root_type === "expense",
   );
-  const fundingAccounts = accounts.filter((account) => isFunding(account));
-  const totalMinor = lines.reduce((sum, line) => sum + line.amountMinor, 0);
-  const payment = fundingAccounts.find((account) => account.id === paymentId);
+  const fundingAccounts = posting.filter((account) => isFunding(account));
+  const totalMinor = split
+    ? lines.reduce((sum, line) => sum + line.amountMinor, 0)
+    : amount
+      ? parseMajorToMinor(amount.replace(",", ".").replace(/\.$/, "") || "0")
+      : 0;
 
   function close() {
-    router.push(`/books/${id}/journals`);
+    router.push(`/books/${id}`);
   }
 
   function changeKind(next: Kind) {
     setKind(next);
-    setStep(1);
-    setDescription("");
+    setSplit(false);
+    setAddingLine(false);
     setLines([]);
     setAmount("");
     setLineConcept("");
-    setLineAccount("");
-    setPaymentId("");
-    setTransferAmount("");
+    setCategoryId("");
     setError("");
+  }
+
+  function press(key: string) {
+    setAmount((current) => {
+      if (key === "back") return current.slice(0, -1);
+      if (key === ",") {
+        if (current.includes(",")) return current;
+        return current ? `${current},` : "0,";
+      }
+      const next = `${current}${key}`.replace(/^0+(\d)/, "$1");
+      const [, frac = ""] = next.split(",");
+      if (frac.length > 2) return current;
+      return next;
+    });
+  }
+
+  function minorFromAmount() {
+    const minor = parseMajorToMinor((amount || "0").replace(",", "."));
+    if (minor <= 0) throw new Error("Importe no válido");
+    return minor;
   }
 
   function addLine() {
     try {
-      const amountMinor = parsePositiveMinor(amount);
-      if (!lineConcept.trim() || !lineAccount) {
-        setError("Completa importe, concepto y cuenta");
-        return false;
+      const amountMinor = minorFromAmount();
+      if (!lineConcept.trim() || !categoryId) {
+        setError("Completa importe, concepto y categoría");
+        return;
       }
       setLines((current) => [
         ...current,
-        {
-          id: crypto.randomUUID(),
-          amountMinor,
-          concept: lineConcept.trim(),
-          accountId: lineAccount,
-        },
+        { id: crypto.randomUUID(), amountMinor, concept: lineConcept.trim(), accountId: categoryId },
       ]);
       setAmount("");
       setLineConcept("");
-      setLineAccount("");
+      setAddingLine(false);
       setError("");
-      return true;
     } catch {
       setError("Importe no válido");
-      return false;
     }
   }
 
-  function collectedLines() {
-    if (!amount.trim() && !lineConcept.trim() && !lineAccount) return lines;
-    const amountMinor = parsePositiveMinor(amount);
-    if (!lineConcept.trim() || !lineAccount) {
-      throw new Error("Completa la línea pendiente");
-    }
-    return [
-      ...lines,
-      {
-        id: "draft",
-        amountMinor,
-        concept: lineConcept.trim(),
-        accountId: lineAccount,
-      },
-    ];
-  }
-
-  function goNext() {
-    try {
-      if (!description.trim()) {
-        setError("Escribe el concepto");
-        return;
-      }
-      const nextLines = collectedLines();
-      if (nextLines.length === 0) {
-        setError("Añade al menos una línea");
-        return;
-      }
-      setLines(nextLines);
-      setAmount("");
-      setLineConcept("");
-      setLineAccount("");
-      setError("");
-      setStep(2);
-      if (!paymentId && fundingAccounts[0]) setPaymentId(fundingAccounts[0].id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Revisa las líneas");
-    }
-  }
-
-  async function savePostings(
-    postings: { account_id: string; amount_minor: number }[],
-  ) {
+  async function savePostings(postings: { account_id: string; amount_minor: number }[]) {
     setSaving(true);
     setError("");
     try {
@@ -178,329 +149,323 @@ export default function NewJournalPage() {
           tx_date: date,
           description: description.trim(),
           status: "posted",
-          postings: postings.map((posting) => ({
-            ...posting,
-            currency,
-          })),
+          postings: postings.map((posting) => ({ ...posting, currency })),
         }),
       });
-      router.push(`/books/${id}/journals`);
+      router.push(`/books/${id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo asentar");
       setSaving(false);
     }
   }
 
-  async function saveFlow(event: FormEvent) {
-    event.preventDefault();
-    if (!paymentId || lines.length === 0) {
-      setError("Elige la cuenta");
-      return;
-    }
-    const signed = kind === "ingreso" ? -1 : 1;
-    await savePostings([
-      ...lines.map((line) => ({
-        account_id: line.accountId,
-        amount_minor: signed * line.amountMinor,
-      })),
-      {
-        account_id: paymentId,
-        amount_minor: kind === "ingreso" ? totalMinor : -totalMinor,
-      },
-    ]);
-  }
-
-  async function saveTransfer(event: FormEvent) {
-    event.preventDefault();
+  async function save() {
     try {
-      const amountMinor = parsePositiveMinor(transferAmount);
-      if (!description.trim() || !fromId || !toId) {
-        setError("Completa importe, cuentas y concepto");
+      if (!description.trim()) {
+        setError("Escribe el concepto");
         return;
       }
-      if (fromId === toId) {
-        setError("El origen y el destino tienen que ser distintos");
+      if (kind === "transferencia") {
+        const amountMinor = minorFromAmount();
+        if (!fromId || !toId || fromId === toId) {
+          setError("Elige dos cuentas distintas");
+          return;
+        }
+        await savePostings([
+          { account_id: fromId, amount_minor: -amountMinor },
+          { account_id: toId, amount_minor: amountMinor },
+        ]);
         return;
       }
+      if (!paymentId) {
+        setError("Elige la cuenta");
+        return;
+      }
+      const nextLines = split
+        ? lines
+        : [
+            {
+              id: "single",
+              amountMinor: minorFromAmount(),
+              concept: description.trim(),
+              accountId: categoryId,
+            },
+          ];
+      if (nextLines.length === 0 || nextLines.some((line) => !line.accountId)) {
+        setError("Elige una categoría");
+        return;
+      }
+      const total = nextLines.reduce((sum, line) => sum + line.amountMinor, 0);
+      const signed = kind === "ingreso" ? -1 : 1;
       await savePostings([
-        { account_id: fromId, amount_minor: -amountMinor },
-        { account_id: toId, amount_minor: amountMinor },
+        ...nextLines.map((line) => ({
+          account_id: line.accountId,
+          amount_minor: signed * line.amountMinor,
+        })),
+        {
+          account_id: paymentId,
+          amount_minor: kind === "ingreso" ? total : -total,
+        },
       ]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Importe no válido");
+      setError(err instanceof Error ? err.message : "Revisa el movimiento");
     }
   }
 
-  const showSteps = kind !== "transferencia";
+  const payment = fundingAccounts.find((account) => account.id === paymentId);
+  const from = fundingAccounts.find((account) => account.id === fromId);
+  const to = fundingAccounts.find((account) => account.id === toId);
+  const shownAmount = split && !addingLine ? formatMinorAbs(totalMinor, currency).replace(" €", "").replace(/\s/g, "") : displayAmount(amount);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      <header className="flex items-center justify-between px-4 pt-4">
-        <div className="flex items-baseline gap-2">
-          <h1 className="text-lg font-semibold">Nuevo asiento</h1>
-          {showSteps ? (
-            <span className="text-sm text-muted-foreground">{step} de 2</span>
-          ) : null}
-        </div>
-        <button type="button" aria-label="Cerrar" onClick={close} className="p-1 text-muted-foreground">
-          <RiCloseLine className="size-5" />
+    <div className="sheet">
+      <div className="grab" />
+      <div className="sh-h">
+        <button type="button" className="c" onClick={close}>
+          Cancelar
         </button>
-      </header>
-
-      <div className="px-4 pt-3">
-        <Tabs
-          value={kind}
-          onValueChange={(value) => {
-            if (value === "gasto" || value === "ingreso" || value === "transferencia") {
-              changeKind(value);
-            }
-          }}
-        >
-          <TabsList className="grid h-10 w-full grid-cols-3">
-            <TabsTrigger value="gasto" className="text-sm">
-              Gasto
-            </TabsTrigger>
-            <TabsTrigger value="ingreso" className="text-sm">
-              Ingreso
-            </TabsTrigger>
-            <TabsTrigger value="transferencia" className="text-sm">
-              Transferencia
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <span className="t">Nuevo movimiento</span>
+        <span />
+      </div>
+      <div className="seg">
+        {(["gasto", "ingreso", "transferencia"] as Kind[]).map((item) => (
+          <button key={item} type="button" className={kind === item ? "on" : ""} onClick={() => changeKind(item)}>
+            {item === "gasto" ? "Gasto" : item === "ingreso" ? "Ingreso" : "Transferencia"}
+          </button>
+        ))}
       </div>
 
-      {kind === "transferencia" ? (
-        <form onSubmit={saveTransfer} className="flex flex-1 flex-col px-4 pt-4">
-          <label className="text-sm text-muted-foreground">
-            Importe
-            <Input
-              className="mt-1 h-10 text-sm"
-              inputMode="decimal"
-              placeholder="0,00 €"
-              value={transferAmount}
-              onChange={(e) => setTransferAmount(e.target.value)}
-            />
-          </label>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <label className="text-sm text-muted-foreground">
-              Desde
-              <select className={cn(selectClass, "mt-1")} value={fromId} onChange={(e) => setFromId(e.target.value)}>
-                <option value="">Seleccionar…</option>
-                {fundingAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm text-muted-foreground">
-              Hacia
-              <select className={cn(selectClass, "mt-1")} value={toId} onChange={(e) => setToId(e.target.value)}>
-                <option value="">Seleccionar…</option>
-                {fundingAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="mt-3 grid grid-cols-[1fr_9.5rem] gap-3">
-            <label className="text-sm text-muted-foreground">
-              Concepto
-              <Input
-                className="mt-1 h-10 text-sm"
-                placeholder="Ej. Ahorro mensual"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-            <label className="text-sm text-muted-foreground">
-              Fecha
-              <Input
-                className="mt-1 h-10 text-sm"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </label>
-          </div>
-          {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
-          <div className="mt-auto py-4">
-            <Button type="submit" className="h-11 w-full text-sm" disabled={saving}>
-              Guardar
-            </Button>
-          </div>
-        </form>
-      ) : step === 1 ? (
-        <div className="flex flex-1 flex-col px-4 pt-4">
-          <div className="grid grid-cols-[1fr_9.5rem] gap-3">
-            <label className="text-sm text-muted-foreground">
-              Concepto
-              <Input
-                className="mt-1 h-10 text-sm"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-            <label className="text-sm text-muted-foreground">
-              Fecha
-              <Input
-                className="mt-1 h-10 text-sm"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </label>
-          </div>
+      <div className={`amtbig${split && !addingLine ? " smallamt" : ""}`}>
+        <span className="n">{shownAmount}</span>
+        {!split || addingLine ? <span className="cur" /> : null}
+        <span className="e">€</span>
+      </div>
 
-          <ul className="mt-4 space-y-3">
-            {lines.map((line) => (
-              <li key={line.id} className="flex items-start gap-3">
-                <p className="w-16 shrink-0 text-sm tabular-nums">{formatMinorAbs(line.amountMinor, currency)}</p>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm">{line.concept}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {accountPath(line.accountId, byId)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Quitar línea"
-                  className="text-muted-foreground"
-                  onClick={() => setLines((current) => current.filter((item) => item.id !== line.id))}
-                >
-                  <RiCloseLine className="size-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          <div className="mt-4 space-y-3 border p-3">
-            <div className="grid grid-cols-[7.5rem_1fr] gap-3">
-              <label className="text-sm text-muted-foreground">
-                Importe
-                <Input
-                  className="mt-1 h-10 text-sm"
-                  inputMode="decimal"
-                  placeholder="0,00 €"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                />
-              </label>
-              <label className="text-sm text-muted-foreground">
-                Concepto
-                <Input
-                  className="mt-1 h-10 text-sm"
-                  placeholder="Ej. 2 cervezas"
-                  value={lineConcept}
-                  onChange={(e) => setLineConcept(e.target.value)}
-                />
-              </label>
-            </div>
-            <label className="block text-sm text-muted-foreground">
-              {kind === "ingreso" ? "Cuenta de ingreso" : "Cuenta de gasto"}
-              <select
-                className={cn(selectClass, "mt-1")}
-                value={lineAccount}
-                onChange={(e) => setLineAccount(e.target.value)}
+      {kind !== "transferencia" && !split ? (
+        <div className="chips">
+          {categoryAccounts.map((account) => {
+            const look = categoryLook(account.name);
+            return (
+              <button
+                key={account.id}
+                type="button"
+                className={`chip${categoryId === account.id ? " on" : ""}`}
+                style={{ ["--cc" as string]: look.color, ["--cbg" as string]: look.background }}
+                onClick={() => setCategoryId(account.id)}
               >
-                <option value="">Seleccionar…</option>
-                {categoryAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {accountPath(account.id, byId)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="button" variant="secondary" className="h-10 w-full text-sm" onClick={addLine}>
-              + Añadir línea
-            </Button>
-          </div>
-
-          {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
-
-          <div className="mt-auto border-t py-3">
-            <div className="mb-3 flex items-baseline justify-between">
-              <p className="text-sm text-muted-foreground">Total</p>
-              <p className="text-base font-semibold tabular-nums">{formatMinor(totalMinor, currency)}</p>
-            </div>
-            <Button
-              type="button"
-              className="h-11 w-full text-sm"
-              onClick={goNext}
-            >
-              Siguiente
-            </Button>
-          </div>
+                <span className="ci">
+                  <Glyph name={look.icon} size={24} />
+                </span>
+                <span className="cl">{account.name}</span>
+              </button>
+            );
+          })}
         </div>
-      ) : (
-        <form onSubmit={saveFlow} className="flex flex-1 flex-col px-4 pt-4">
-          <div className="mb-4 flex items-center justify-between gap-3">
+      ) : null}
+
+      {kind !== "transferencia" && split ? (
+        <>
+          <div className="lbl">Líneas</div>
+          <div className="form lines" style={{ marginTop: 0 }}>
+            {lines.map((line) => {
+              const account = byId.get(line.accountId);
+              const look = categoryLook(account?.name ?? "");
+              return (
+                <div key={line.id} className="lr">
+                  <button
+                    type="button"
+                    className="minus"
+                    aria-label="Quitar línea"
+                    onClick={() => setLines((current) => current.filter((item) => item.id !== line.id))}
+                  >
+                    <Glyph name="close" size={12} />
+                  </button>
+                  <div className="ci" style={{ background: look.background, color: look.color }}>
+                    <Glyph name={look.icon} />
+                  </div>
+                  <div className="lt2">
+                    <div className="a">{line.concept}</div>
+                    <div className="b">{account?.name}</div>
+                  </div>
+                  <div className="la">{formatMinorAbs(line.amountMinor, currency)}</div>
+                </div>
+              );
+            })}
+            <div className="lr">
+              <button type="button" className="add" onClick={() => setAddingLine(true)}>
+                <span className="pl">
+                  <Glyph name="plus" size={14} />
+                </span>
+                Añadir línea
+              </button>
+            </div>
+          </div>
+          {addingLine ? (
+            <div className="form">
+              <label className="fr">
+                <span className="k">Concepto</span>
+                <input value={lineConcept} onChange={(e) => setLineConcept(e.target.value)} placeholder="2 cervezas" />
+              </label>
+              <div className="chips">
+                {categoryAccounts.map((account) => {
+                  const look = categoryLook(account.name);
+                  return (
+                    <button
+                      key={account.id}
+                      type="button"
+                      className={`chip${categoryId === account.id ? " on" : ""}`}
+                      style={{ ["--cc" as string]: look.color, ["--cbg" as string]: look.background }}
+                      onClick={() => setCategoryId(account.id)}
+                    >
+                      <span className="ci">
+                        <Glyph name={look.icon} size={24} />
+                      </span>
+                      <span className="cl">{account.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {kind === "transferencia" ? (
+        <div className="xfer">
+          {[
+            { key: "from" as const, label: "Desde", account: from },
+            { key: "to" as const, label: "Hacia", account: to },
+          ].map((item) => {
+            const look = item.account ? groupLook(accountGroup(item.account, byId)) : groupLook("liquidez");
+            return (
+              <button key={item.key} type="button" className="xc" onClick={() => setPicking(item.key)}>
+                <div className="k">{item.label}</div>
+                <div className="ic" style={{ background: look.background, color: look.color }}>
+                  <Glyph name={item.account && accountGroup(item.account, byId) === "inversiones" ? "invest" : item.account && accountGroup(item.account, byId) === "objetivos" ? "goal" : item.account && accountGroup(item.account, byId) === "deudas" ? "card" : "bank"} />
+                </div>
+                <div className="n">{item.account?.name ?? "Elegir"}</div>
+                <div className="s">{item.account ? parentLabel(item.account, byId) : ""}</div>
+                <div className="bal">{item.account ? formatMinorAbs(balanceOf(item.account.id, balances), currency) : ""}</div>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className="swapbtn"
+            aria-label="Intercambiar cuentas"
+            onClick={() => {
+              setFromId(toId);
+              setToId(fromId);
+            }}
+          >
+            <span>
+              <Glyph name="transfer" size={16} />
+            </span>
+          </button>
+        </div>
+      ) : null}
+
+      <div className="form">
+        <label className="fr">
+          <span className="k">Concepto</span>
+          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Concepto" />
+        </label>
+        {kind !== "transferencia" ? (
+          <button type="button" className="fr" onClick={() => setPicking("payment")}>
+            <span className="k">{kind === "ingreso" ? "Cobrado en" : "Pagado con"}</span>
+            <span className="v">
+              <span className="pill">
+                <span className="dot" style={{ background: "var(--liq-soft)", color: "var(--liq)" }}>
+                  <Glyph name="bank" size={12} />
+                </span>
+                {payment?.name ?? "Elegir"}
+              </span>
+              <Glyph name="chevron" size={13} />
+            </span>
+          </button>
+        ) : null}
+        <label className="fr">
+          <span className="k">Fecha</span>
+            <span className="v" style={{ position: "relative" }}>
+            <span className="pill">
+              <Glyph name="calendar" size={15} />
+              {date === todayIso() ? "Hoy" : date}
+            </span>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              style={{ position: "absolute", inset: 0, opacity: 0, width: "100%" }}
+            />
+          </span>
+        </label>
+      </div>
+
+      {picking ? (
+        <div className="form">
+          {fundingAccounts.map((account) => (
             <button
+              key={account.id}
               type="button"
-              className="flex items-center gap-1 text-sm text-muted-foreground"
+              className="fr"
               onClick={() => {
-                setStep(1);
-                setError("");
+                if (picking === "payment") setPaymentId(account.id);
+                if (picking === "from") setFromId(account.id);
+                if (picking === "to") setToId(account.id);
+                setPicking(null);
               }}
             >
-              <RiArrowLeftSLine className="size-4" />
-              {description} · {formatShortDate(date)}
+              <span className="k">{account.name}</span>
+              <span className="v">{formatMinorAbs(balanceOf(account.id, balances), currency)}</span>
             </button>
-            <p className="text-base font-semibold tabular-nums">{formatMinor(totalMinor, currency)}</p>
-          </div>
+          ))}
+        </div>
+      ) : null}
 
-          <p className="mb-2 text-sm font-medium">
-            {kind === "ingreso" ? "¿En qué cuenta lo has cobrado?" : "¿Desde qué cuenta lo has pagado?"}
-          </p>
-          <div className="divide-y border">
-            {fundingAccounts.map((account) => (
-              <label key={account.id} className="flex items-center justify-between px-3 py-3 text-sm">
-                {account.name}
-                <input
-                  type="radio"
-                  name="payment"
-                  checked={paymentId === account.id}
-                  onChange={() => setPaymentId(account.id)}
-                />
-              </label>
-            ))}
-          </div>
+      {error ? <p className="status err">{error}</p> : null}
 
-          <ul className="mt-4 space-y-1.5 text-sm text-muted-foreground">
-            {lines.map((line) => (
-              <li key={line.id} className="flex gap-4">
-                <span className="w-16 tabular-nums">{formatMinorAbs(line.amountMinor, currency)}</span>
-                <span>{line.concept}</span>
-              </li>
-            ))}
-            {payment ? (
-              <li className="flex gap-4">
-                <span className="w-16 tabular-nums">
-                  {kind === "ingreso"
-                    ? formatMinorAbs(totalMinor, currency)
-                    : formatMinorOutflow(totalMinor, currency)}
-                </span>
-                <span>{payment.name}</span>
-              </li>
-            ) : null}
-          </ul>
-
-          {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
-
-          <div className="mt-auto py-4">
-            <Button
-              type="submit"
-              className="h-11 w-full text-sm"
-              disabled={saving || !paymentId}
-            >
-              Guardar
-            </Button>
-          </div>
-        </form>
-      )}
+      <div className="pad">
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0"].map((key) => (
+          <button key={key} type="button" className="key" onClick={() => press(key)}>
+            {key}
+          </button>
+        ))}
+        <button type="button" className="key" aria-label="Borrar" onClick={() => press("back")}>
+          <Glyph name="delete" size={28} />
+        </button>
+        {kind === "transferencia" ? (
+          <span className="key fn" />
+        ) : split ? (
+          <button
+            type="button"
+            className="key fn"
+            onClick={() => {
+              if (addingLine) addLine();
+              else {
+                setSplit(false);
+                setAddingLine(false);
+              }
+            }}
+          >
+            {addingLine ? "Añadir" : "Listo"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="key fn"
+            onClick={() => {
+              setSplit(true);
+              setAddingLine(true);
+              setAmount("");
+            }}
+          >
+            Dividir
+          </button>
+        )}
+        <button type="button" className="key save" style={{ gridColumn: "span 2" }} disabled={saving} onClick={() => void save()}>
+          Guardar
+        </button>
+      </div>
     </div>
   );
 }

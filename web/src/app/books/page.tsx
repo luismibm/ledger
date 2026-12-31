@@ -3,9 +3,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, type Book } from "@/lib/api";
 import { pickPrimaryBook, writeActiveBookId } from "@/lib/books";
 
@@ -60,41 +57,27 @@ export default function BooksPage() {
 
   if (books === null) {
     return (
-      <div className="min-h-dvh bg-background">
+      <div className="mx-auto min-h-dvh max-w-lg">
         <AppHeader book={null} books={[]} />
-        <p className="px-4 py-8 text-center text-sm text-muted-foreground">Cargando libros…</p>
+        <p className="status">Cargando libros…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="mx-auto min-h-dvh max-w-lg">
       <AppHeader book={null} books={[]} />
-      <main className="mx-auto max-w-lg px-4 py-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>No hay libros todavía</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Crea el primero para abrir el diario de partida doble.
-            </p>
-            <form onSubmit={createBook} className="space-y-3">
-              <Input
-                className="h-10 text-sm"
-                placeholder="Personal"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-              <Button type="submit" className="w-full">
-                Crear libro
-              </Button>
-            </form>
-            {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
-          </CardContent>
-        </Card>
-      </main>
+      <p className="status">Crea el primero para abrir el diario de partida doble.</p>
+      <form onSubmit={createBook} className="form">
+        <label className="fr">
+          <span className="k">Nombre</span>
+          <input placeholder="Personal" value={name} onChange={(e) => setName(e.target.value)} required />
+        </label>
+        <button type="submit" className="key save" style={{ width: "calc(100% - 24px)", margin: 12 }}>
+          Crear libro
+        </button>
+      </form>
+      {error ? <p className="status err">{error}</p> : null}
     </div>
   );
 }

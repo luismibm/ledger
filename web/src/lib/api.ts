@@ -43,6 +43,7 @@ export type Book = {
 
 export type Account = {
   id: string;
+  institution_id?: string | null;
   parent_id: string | null;
   root_type: string;
   name: string;

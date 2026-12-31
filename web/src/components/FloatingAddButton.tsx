@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { RiAddLine } from "@remixicon/react";
-import { Button } from "@/components/ui/button";
+import { Glyph } from "@/components/Glyph";
 
 export function FloatingAddButton({ bookId }: { bookId: string }) {
   const pathname = usePathname();
@@ -12,13 +11,8 @@ export function FloatingAddButton({ bookId }: { bookId: string }) {
   if (!onHome && !onJournal) return null;
 
   return (
-    <Button
-      size="icon-lg"
-      nativeButton={false}
-      className="fixed right-4 bottom-5 z-40 size-12 rounded-full shadow-lg"
-      render={<Link href={`/books/${bookId}/journals/new`} aria-label="Nuevo asiento" />}
-    >
-      <RiAddLine className="size-6" />
-    </Button>
+    <Link href={`/books/${bookId}/journals/new`} className="fab" aria-label="Nuevo movimiento">
+      <Glyph name="plus" size={26} />
+    </Link>
   );
 }
