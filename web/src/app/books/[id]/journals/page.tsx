@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { SectionHeader } from "@/components/SectionHeader";
-import { TransactionNote } from "@/components/TransactionNote";
+import { Glyph } from "@/components/Glyph";
 import { api, type Account, type Book, type CashFlow, type Journal } from "@/lib/api";
 import {
   currentMonthKey,
@@ -15,11 +14,8 @@ import {
   shiftMonth,
 } from "@/lib/dates";
 import { defaultMonth, indexAccounts, sortJournalsNewest, toJournalRow } from "@/lib/journal-view";
-import { formatMinorAbs } from "@/lib/money";
-
-function displayAmount(amountMinor: number, currency: string) {
-  return formatMinorAbs(amountMinor, currency).replace(/\u00a0/g, " ");
-}
+import { categoryLook } from "@/lib/look";
+import { formatMinorAbs, formatMinorIncome } from "@/lib/money";
 
 export default function JournalsPage() {
   const { id } = useParams<{ id: string }>();
@@ -59,9 +55,7 @@ export default function JournalsPage() {
   useEffect(() => {
     if (loading) return;
     let alive = true;
-    api<CashFlow>(
-      `/api/books/${id}/cashflow?from=${monthStart(month)}&to=${monthEnd(month)}`,
-    )
+    api<CashFlow>(`/api/books/${id}/cashflow?from=${monthStart(month)}&to=${monthEnd(month)}`)
       .then((payload) => {
         if (alive) setFlow(payload);
       })
@@ -91,62 +85,63 @@ export default function JournalsPage() {
 
   return (
     <div>
-      <div className="month">
-        <button
-          type="button"
-          className="nav"
-          aria-label="Mes anterior"
-          onClick={() => setMonth((current) => shiftMonth(current, -1))}
-        >
+      <div className="monthbar">
+        <button type="button" aria-label="Mes anterior" onClick={() => setMonth((current) => shiftMonth(current, -1))}>
           ‹
         </button>
-        <span>{formatMonthTitle(month)}</span>
-        <button
-          type="button"
-          className="nav"
-          aria-label="Mes siguiente"
-          onClick={() => setMonth((current) => shiftMonth(current, 1))}
-        >
+        <strong>{formatMonthTitle(month)}</strong>
+        <button type="button" aria-label="Mes siguiente" onClick={() => setMonth((current) => shiftMonth(current, 1))}>
           ›
         </button>
       </div>
-
-      <div className="slip">
-        <div>
-          <div className="l">Ingresos</div>
-          <div className="v">{displayAmount(flow?.income_minor ?? 0, currency)}</div>
+      <div className="stats" style={{ marginTop: 4, gridTemplateColumns: "1fr 1fr" }}>
+        <div className="st">
+          <div className="k">Ingresos</div>
+          <div className="v green">{formatMinorAbs(flow?.income_minor ?? 0, currency)}</div>
         </div>
-        <div>
-          <div className="l">Gastos</div>
-          <div className="v">{displayAmount(flow?.expense_minor ?? 0, currency)}</div>
+        <div className="st">
+          <div className="k">Gastos</div>
+          <div className="v">{formatMinorAbs(flow?.expense_minor ?? 0, currency)}</div>
         </div>
       </div>
 
-      {loading ? <p className="diario-status">Cargando asientos…</p> : null}
-      {error ? <p className="diario-status is-error">{error}</p> : null}
-      {!loading && !error && groups.length === 0 ? (
-        <p className="diario-status">No hay asientos en este mes.</p>
-      ) : null}
+      {loading ? <p className="status">Cargando asientos…</p> : null}
+      {error ? <p className="status err">{error}</p> : null}
+      {!loading && !error && groups.length === 0 ? <p className="status">No hay asientos en este mes.</p> : null}
 
-      {!loading && !error && groups.length > 0 ? (
-        <div className="notes">
-          {groups.map((group) => (
-            <div key={group.date} className="contents">
-              <SectionHeader label={formatDayHeading(group.date)} />
-              {group.rows.map((journal) => (
-                <TransactionNote
-                  key={journal.id}
-                  kind={journal.kind}
-                  concept={journal.title}
-                  account={journal.accountSubtitle}
-                  amountMinor={journal.amountMinor}
-                  currency={journal.currency}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {groups.map((group) => (
+        <section key={group.date}>
+          <div className="sec-h">
+            <span>{formatDayHeading(group.date)}</span>
+          </div>
+          <div className="grp">
+            {group.rows.map((journal) => {
+              const look =
+                journal.kind === "income"
+                  ? { color: "var(--income)", background: "var(--income-soft)", icon: "income" }
+                  : journal.kind === "transfer"
+                    ? { color: "var(--sec)", background: "var(--fill2)", icon: "transfer" }
+                    : categoryLook(journal.accountSubtitle || journal.title);
+              return (
+                <div key={journal.id} className="r">
+                  <div className="ic rnd" style={{ background: look.background, color: look.color }}>
+                    <Glyph name={look.icon} />
+                  </div>
+                  <div className="tx">
+                    <div className={`a${journal.kind === "transfer" ? " gray" : ""}`}>{journal.title}</div>
+                    <div className="b">{journal.accountSubtitle}</div>
+                  </div>
+                  <div className={`amt${journal.kind === "income" ? " green" : journal.kind === "transfer" ? " gray" : ""}`}>
+                    {journal.kind === "income"
+                      ? formatMinorIncome(journal.amountMinor, journal.currency)
+                      : formatMinorAbs(journal.amountMinor, journal.currency)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

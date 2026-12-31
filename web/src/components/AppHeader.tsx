@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { Glyph } from "@/components/Glyph";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,16 +24,6 @@ const sections = [
   { href: "/settings", label: "Ajustes" },
 ];
 
-function currentSection(pathname: string, bookId: string) {
-  const base = `/books/${bookId}`;
-  if (pathname.startsWith(`${base}/journals`)) return "Diario";
-  if (pathname.startsWith(`${base}/accounts`)) return "Cuentas";
-  if (pathname.startsWith(`${base}/settings`) || pathname.startsWith(`${base}/members`)) {
-    return "Ajustes";
-  }
-  return "Inicio";
-}
-
 function sectionPath(pathname: string) {
   if (pathname.includes("/journals")) return "/journals";
   if (pathname.includes("/accounts")) return "/accounts";
@@ -43,13 +34,14 @@ function sectionPath(pathname: string) {
 export function AppHeader({
   book,
   books,
+  title,
 }: {
   book: Book | null;
   books: Book[];
+  title?: string;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const section = book ? currentSection(pathname, book.id) : "Inicio";
 
   function switchBook(nextId: string) {
     if (!book || nextId === book.id) return;
@@ -58,16 +50,13 @@ export function AppHeader({
   }
 
   return (
-    <header className="ph-top">
-      <div>
-        <Link href={book ? `/books/${book.id}` : "/books"} className="w">
-          Ledger
-        </Link>
-        {book ? <span className="b">{book.name}</span> : null}
+    <header className="nav" style={{ paddingTop: 12 }}>
+      <div className="lt" style={{ fontSize: title ? 28 : 32 }}>
+        {title ?? "Ledger"}
       </div>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<button type="button" className="sec" />}>
-          {section}
+        <DropdownMenuTrigger render={<button type="button" className="navbtn" aria-label="Menú" />}>
+          <Glyph name="menu" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52 min-w-52">
           <DropdownMenuGroup>

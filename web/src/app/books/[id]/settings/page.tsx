@@ -2,8 +2,6 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { api, type Book, type Member } from "@/lib/api";
 import { createClient } from "@/lib/supabase/client";
 
@@ -76,54 +74,62 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-lg font-semibold">Ajustes</h1>
-      <section className="bg-card p-3 ring-1 ring-foreground/10">
-        <h2 className="font-medium">Miembros</h2>
-        <ul className="mt-3 divide-y">
-          {members.map((member) => (
-            <li key={member.user_id} className="flex items-center justify-between gap-3 py-2">
-              <div>
-                <p>{member.display_name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {member.email} · {member.role}
-                </p>
+    <div>
+      <div className="sec-h">
+        <span>Miembros</span>
+      </div>
+      <div className="grp">
+        {members.map((member) => (
+          <div key={member.user_id} className="r">
+            <div className="tx">
+              <div className="a">{member.display_name}</div>
+              <div className="b">
+                {member.email} · {member.role}
               </div>
-              {book?.role === "owner" ? (
-                <Button variant="ghost" size="sm" onClick={() => void removeMember(member.user_id)}>
-                  Quitar
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-        {book?.role === "owner" ? (
-          <form onSubmit={addMember} className="mt-3 space-y-2">
-            <Input
-              className="h-10 text-sm"
-              type="email"
-              placeholder="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+            </div>
+            {book?.role === "owner" ? (
+              <button type="button" className="link" style={{ background: "none", border: 0 }} onClick={() => void removeMember(member.user_id)}>
+                Quitar
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+
+      {book?.role === "owner" ? (
+        <form onSubmit={addMember} className="form" style={{ marginTop: 16 }}>
+          <label className="fr">
+            <span className="k">Email</span>
+            <input type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </label>
+          <label className="fr">
+            <span className="k">Rol</span>
             <select
-              className="h-10 w-full rounded-none border border-input bg-card px-2.5 text-sm text-foreground"
               value={role}
               onChange={(e) => setRole(e.target.value as Member["role"])}
+              style={{ border: 0, background: "transparent", color: "var(--label)" }}
             >
               <option value="owner">owner</option>
               <option value="member">member</option>
               <option value="viewer">viewer</option>
             </select>
-            <Button type="submit">Añadir</Button>
-          </form>
-        ) : null}
-      </section>
-      <Button variant="outline" onClick={() => void signOut()}>
-        Salir
-      </Button>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          </label>
+          <button type="submit" className="key save" style={{ width: "calc(100% - 24px)", margin: 12 }}>
+            Añadir
+          </button>
+        </form>
+      ) : null}
+
+      <div className="grp" style={{ marginTop: 16 }}>
+        <button type="button" className="r" onClick={() => void signOut()}>
+          <div className="tx">
+            <div className="a" style={{ color: "var(--debt)" }}>
+              Salir
+            </div>
+          </div>
+        </button>
+      </div>
+      {error ? <p className="status err">{error}</p> : null}
     </div>
   );
 }

@@ -7,10 +7,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          "h-11 rounded-[var(--radius-sm)] border-[var(--color-ink-strong)] bg-[var(--color-ink)] px-6 text-[length:var(--text-sm)] tracking-[var(--tracking-label)] text-[var(--color-paper-light)] uppercase shadow-[0_1px_0_rgba(80,50,25,.25),0_3px_6px_rgba(80,50,25,.18)] hover:bg-[var(--color-ink)]",
+        default: "rounded-[12px] bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
-          "h-11 rounded-[var(--radius-sm)] border-[var(--color-brown-soft)] bg-[var(--color-paper-light)] px-6 text-[length:var(--text-sm)] tracking-[var(--tracking-label)] text-[var(--color-brown)] uppercase shadow-[0_1px_2px_rgba(80,50,25,.14)] hover:bg-[var(--color-paper-light)] hover:text-[var(--color-brown)] aria-expanded:bg-[var(--color-paper)] aria-expanded:text-[var(--color-brown)]",
+          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
@@ -21,7 +20,7 @@ const buttonVariants = cva(
       },
       size: {
         default:
-          "h-11 gap-2 px-6 has-data-[icon=inline-end]:pr-5 has-data-[icon=inline-start]:pl-5",
+          "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         xs: "h-6 gap-1 rounded-none px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-7 gap-1 rounded-none px-2.5 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",

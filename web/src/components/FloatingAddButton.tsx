@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Glyph } from "@/components/Glyph";
 
 export function FloatingAddButton({ bookId }: { bookId: string }) {
   const pathname = usePathname();
@@ -10,10 +11,8 @@ export function FloatingAddButton({ bookId }: { bookId: string }) {
   if (!onHome && !onJournal) return null;
 
   return (
-    <div className="fab">
-      <Link href={`/books/${bookId}/journals/new`} className="btn" data-tone="primary">
-        + Nuevo asiento
-      </Link>
-    </div>
+    <Link href={`/books/${bookId}/journals/new`} className="fab" aria-label="Nuevo movimiento">
+      <Glyph name="plus" size={26} />
+    </Link>
   );
 }
