@@ -40,6 +40,22 @@ func TestMembershipAccess(t *testing.T) {
 	}
 }
 
+func TestMembershipManageSecrets(t *testing.T) {
+	owner := Membership{TenantID: "t1", UserID: "u1", Role: RoleOwner}
+	member := Membership{TenantID: "t1", UserID: "u2", Role: RoleMember}
+	viewer := Membership{TenantID: "t1", UserID: "u3", Role: RoleViewer}
+
+	if err := owner.AuthorizeManageSecrets(); err != nil {
+		t.Fatal(err)
+	}
+	if err := member.AuthorizeManageSecrets(); !errors.Is(err, ErrAccessDenied) {
+		t.Fatalf("member must not manage secrets, got %v", err)
+	}
+	if err := viewer.AuthorizeManageSecrets(); !errors.Is(err, ErrAccessDenied) {
+		t.Fatalf("viewer must not manage secrets, got %v", err)
+	}
+}
+
 func TestTenantValidate(t *testing.T) {
 	ok := Tenant{ID: "t1", Name: "Casa", BaseCurrency: "EUR", FiscalCountry: "ES"}
 	if err := ok.Validate(); err != nil {

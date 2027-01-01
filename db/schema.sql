@@ -166,6 +166,39 @@ CREATE INDEX postings_tenant_transaction_idx
 CREATE INDEX postings_tenant_account_tx_idx
     ON postings (tenant_id, account_id, transaction_id);
 
+-- Applied versions of additive migrations. Production uses `ledger upgrade`,
+-- which never runs the DROP SCHEMA at the top of this file.
+CREATE TABLE schema_migrations (
+    version     TEXT PRIMARY KEY,
+    applied_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Encrypted third-party secrets that belong to a book. The plaintext never
+-- lives in this table. Isolation is tenant_id, matching every other child row.
+CREATE TABLE provider_credentials (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id    UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+    provider     TEXT NOT NULL,
+    key_prefix   TEXT NOT NULL,
+    ciphertext   BYTEA NOT NULL,
+    nonce        BYTEA NOT NULL,
+    key_version  SMALLINT NOT NULL DEFAULT 1,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    rotated_at   TIMESTAMPTZ,
+    CONSTRAINT provider_credentials_provider_chk CHECK (provider IN ('indexa')),
+    CONSTRAINT provider_credentials_prefix_chk CHECK (char_length(key_prefix) BETWEEN 1 AND 8),
+    CONSTRAINT provider_credentials_ciphertext_chk CHECK (octet_length(ciphertext) > 16),
+    CONSTRAINT provider_credentials_nonce_chk CHECK (octet_length(nonce) = 12),
+    CONSTRAINT provider_credentials_key_version_chk CHECK (key_version >= 1),
+    CONSTRAINT provider_credentials_tenant_id_uid UNIQUE (tenant_id, id),
+    CONSTRAINT provider_credentials_tenant_provider_uid UNIQUE (tenant_id, provider)
+);
+
+CREATE INDEX provider_credentials_tenant_idx
+    ON provider_credentials (tenant_id);
+
+INSERT INTO schema_migrations (version) VALUES ('001_provider_credentials');
+
 -- ---------------------------------------------------------------------------
 -- Hierarchy: parent integrity + closure table maintenance
 -- ---------------------------------------------------------------------------
@@ -561,6 +594,8 @@ ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE account_closure ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE postings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE schema_migrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE provider_credentials ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
